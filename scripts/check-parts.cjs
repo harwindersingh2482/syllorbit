@@ -14,20 +14,27 @@ const FORBIDDEN = [
   [/cudnn/i, 'NVIDIA cuDNN is not needed and its terms do not suit this app'],
   [/directml/i, 'Microsoft DirectML is not needed and came without terms'],
   [/libvips|sharp-(win32|darwin)/i, 'sharp and libvips are not needed'],
+  [/^libiomp5\.dylib$/i, 'Intel\'s OpenMP runtime was replaced by LLVM\'s'],
   [/mp3lame|libiconv|opencore-amr|svtav1|libvpx|libvpl/i, 'PyAV\'s own codec bundle must not come back'],
 ];
 // Every other program library in the app, all described in THIRD_PARTY_NOTICES.md.
 // A new one stops the build until somebody has looked at its licence.
 const KNOWN = [
   /^elevate\.exe$/, /^HarvionyxKeyboardHook\.exe$/, /^HarvionyxWhisperWorker(\.exe)?$/,
-  /^(lib)?ctranslate2(\.\d+)*\.(dll|dylib)$/, /^libiomp5(md)?\.(dll|dylib)$/,
+  /^(lib)?ctranslate2(\.\d+)*\.(dll|dylib)$/, /^lib(omp|iomp5md)\.dll$/, /^libomp\.dylib$/,
   /^onnxruntime(_providers_shared)?\.dll$/, /^libonnxruntime(\.\d+)*\.dylib$/, /^onnxruntime_binding\.node$/,
   /^libscipy_openblas64_[-.\w]*\.(dll|dylib)$/, /^libncursesw\.5\.dylib$/,
   /^python3(11)?\.dll$/, /^libpython3\.11\.dylib$/, /^lib(crypto|ssl)[-.]3\.(dll|dylib)$/, /^libffi-8\.dll$/, /^sqlite3\.dll$/,
   /^(msvcp140(_1)?|vcruntime140(_1)?)(-\w+)?\.dll$/i,
 ];
+// The two OpenMP files on Windows, exactly as scripts/openmp made and tested them:
+// our own adapter, which has to carry this name, and LLVM's runtime behind it.
+const OPENMP = {
+  'libiomp5md.dll': '3badfc79349a0bcc3d43a233f442544cfed6ffc6fe63866db265f665e8ec4ebd',
+  'libomp.dll': 'c849aad3c34b6e4be7fcf309378afb3accd7a5e21daf44c43ae875ce231e0317',
+};
 const FFMPEG = /^(lib)?(avcodec|avdevice|avfilter|avformat|avutil|swresample|swscale)[-.\d].*\.(dll|dylib)$/i;
-const NOTICES = ['THIRD_PARTY_NOTICES.md', 'SOURCE_CODE.md', 'licenses/texts/GPL-3.0.txt', 'licenses/texts/LGPL-2.1.txt', 'licenses/texts/LGPL-3.0.txt', 'licenses/texts/Apache-2.0.txt', 'licenses/vendor/Intel-OpenMP-LICENSE.txt', 'licenses/vendor/Intel-Simplified-Software-License.txt', 'licenses/vendor/NVIDIA-CUDA-LICENSE.txt', 'licenses/runtime/Python-3.11-LICENSE.txt'];
+const NOTICES = ['THIRD_PARTY_NOTICES.md', 'SOURCE_CODE.md', 'licenses/texts/GPL-3.0.txt', 'licenses/texts/LGPL-2.1.txt', 'licenses/texts/LGPL-3.0.txt', 'licenses/texts/Apache-2.0.txt', 'licenses/vendor/LLVM-OpenMP-LICENSE.txt', 'licenses/vendor/Intel-Simplified-Software-License.txt', 'licenses/vendor/NVIDIA-CUDA-LICENSE.txt', 'licenses/runtime/Python-3.11-LICENSE.txt'];
 const CHROMIUM = 'LICENSES.chromium.html';
 // What Electron puts next to the resources: libraries on Windows, frameworks on a Mac.
 const SHELL = [/^(d3dcompiler_47|dxcompiler|dxil|ffmpeg|libEGL|libGLESv2|vk_swiftshader|vulkan-1)\.dll$/, /^Syllorbit\.exe$/, /^(Electron Framework|Mantle|ReactiveObjC|Squirrel)\.framework$/, /^Syllorbit Helper( \(\w+\))?\.app$/];
@@ -50,6 +57,23 @@ function walk(folder, base = folder) {
   });
 }
 
+function checkOpenMP(resources, files) {
+  const read = name => fs.readFileSync(path.join(resources, name));
+  const problems = [];
+  const parts = files.filter(name => name.startsWith('whisper/') && /omp[^/]*\.(dll|dylib)$/i.test(path.posix.basename(name)));
+  for (const name of parts) {
+    const known = OPENMP[path.posix.basename(name)];
+    if (read(name).includes('Intel(R) OMP')) problems.push(`${name}: this is Intel's OpenMP runtime, which was replaced by LLVM's`);
+    else if (known ? crypto.createHash('sha256').update(read(name)).digest('hex') !== known : !read(name).includes('LLVM OMP')) problems.push(`${name}: not the OpenMP file that was tested`);
+  }
+  const has = name => parts.some(file => path.posix.basename(file) === name);
+  for (const name of files.filter(file => /(^|\/)(lib)?ctranslate2[^/]*\.(dll|dylib)$/.test(file))) {
+    // The Windows library always needs both files. On a Mac only the Intel one uses OpenMP.
+    if (name.endsWith('.dll') ? !has('libiomp5md.dll') || !has('libomp.dll') : read(name).includes('omp5.dylib') || (read(name).includes('libomp.dylib') && !has('libomp.dylib'))) problems.push(`${name}: does not have LLVM's OpenMP runtime next to it`);
+  }
+  return problems;
+}
+
 function checkParts(resources, { archived } = {}) {
   const problems = [];
   const files = walk(resources);
@@ -67,6 +91,7 @@ function checkParts(resources, { archived } = {}) {
     if (!data.includes('LGPL version 2.1 or later')) problems.push(`${name}: does not say it is LGPL 2.1 or later`);
     for (const option of ['--enable-gpl', '--enable-nonfree', '--enable-version3', '--enable-lib']) if (data.includes(option)) problems.push(`${name}: built with ${option}`);
   }
+  problems.push(...checkOpenMP(resources, files));
   for (const name of archived || []) if (/^\/?node_modules\/(phonemizer|sharp|@img)\//.test(name.replaceAll('\\', '/'))) problems.push(`app.asar holds ${name}`);
   for (const name of NOTICES) if (!files.includes(name)) problems.push(`missing notice: ${name}`);
   // On Windows this file is next to the program, on a Mac inside the resources.
@@ -103,7 +128,7 @@ function checkSetup(setup) {
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 }
 
-module.exports = { checkParts, checkShell, checkInstaller, checkSetup, NOTICES };
+module.exports = { checkParts, OPENMP, checkShell, checkInstaller, checkSetup, NOTICES };
 
 if (require.main === module) {
   const resources = path.resolve(process.argv[2] || 'release/win-unpacked/resources');

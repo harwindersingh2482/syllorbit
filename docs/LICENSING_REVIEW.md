@@ -1,6 +1,6 @@
 # Licensing review for Syllorbit 1.4.0
 
-Checked on 25 December 2026, for the Windows app and both Mac apps. This is an engineering review, not legal advice. It replaces the review of version 0.8.0, which is in the Git history.
+Checked on 26 December 2026, for the Windows app and both Mac apps. This is an engineering review, not legal advice. It replaces the review of version 0.8.0, which is in the Git history.
 
 ## Result
 
@@ -22,6 +22,7 @@ The causes of the earlier "not ready" verdict are removed or answered. The two W
 | PyAV 18.1.0 (Windows), which its makers withdrew because of a memory error with some audio files. | PyAV 18.1.1, which repairs that. |
 | Two LGPL plug-ins inside the Windows installer itself, StdUtils and nsis7z, not mentioned anywhere. | Named, with licence texts and source. The other files in the installer were looked at too. |
 | Three MIT frameworks that Electron puts into the Mac app, not mentioned anywhere. | Named, with licence texts. |
+| Intel's OpenMP file, under terms that allow only files on a list nobody could find for these versions. | Replaced by the open-source OpenMP runtime of the LLVM project. |
 | Most licence texts missing; Mac app never reviewed. | All texts are in `licenses/`; the notices cover all three apps. |
 | Mac package versions were not fixed, so each build could differ. | Fixed in `macos/python/requirements-mac.lock.txt`. |
 | Nothing stopped such parts from coming back. | `scripts/check-parts.cjs` stops the build. It also stops at any library it does not know, in the app and in the Windows installer. |
@@ -48,8 +49,12 @@ The causes of the earlier "not ready" verdict are removed or answered. The two W
 ## Intel and NVIDIA
 
 - **Intel oneMKL** (Windows and Intel Macs): the Intel Simplified Software License allows passing it on with its copyright notice and terms.
-- **Intel OpenMP** (`libiomp5md.dll` on Windows, `libiomp5.dylib` on Intel Macs): the Windows file is byte for byte the one in Intel's own package `intel-openmp` 2025.3.0. The Mac file has the same content as the one in version 2023.2.0; only its library path and signature differ. Intel's licence allows passing on the files in Intel's redistributable list as part of a product, under terms that forbid reverse engineering of those files and pass on Intel's limit of liability. The notices, the installer and first-time setup now do that.
-  **Not confirmed:** the list itself for these two versions. Intel's pip and conda packages for both leave it out; it comes with the compiler. Copies that other projects published for compiler versions 2021.4, 2022.1, 2023.1 and 2025.1 all name `libiomp5md.dll`. No list for the Mac was found.
+- **OpenMP:** CTranslate2 is published with Intel's OpenMP file. Intel allows passing it on only as a file on Intel's redistributable list, and no list was found for the two exact versions. Syllorbit no longer ships it. `scripts/openmp/replace.py` puts LLVM's runtime (Apache-2.0 with LLVM exception) in its place while the speech worker is built:
+  - The published CTranslate2 library is used unchanged on Windows, so Intel oneMKL, the NVIDIA support and all calculations stay as they were.
+  - On Windows the library asks for 22 functions in `libiomp5md.dll`. LLVM's runtime has 19 of them. The other three belong to Microsoft's compiler; a small adapter of our own, `scripts/openmp/adapter.c`, provides them on top of LLVM's functions and passes the 19 on. It carries the file name the library asks for and holds nothing of Intel's.
+  - On Intel Macs LLVM's runtime has all 21 functions. Only the name of the file to load is changed in the CTranslate2 library.
+  - Every download has a fixed checksum, the adapter is tested during the build, and `scripts/check-parts.cjs` stops at Intel's file or at any other build of these files.
+  - Microsoft's own copy of the LLVM runtime (`libomp140.x86_64.dll`) was not used: [Microsoft says](https://learn.microsoft.com/en-us/cpp/build/reference/openmp-enable-openmp-2-0-support) it may not be passed on.
 - **NVIDIA CUDA runtime** (Windows): part of CTranslate2. NVIDIA's CUDA licence lists it as a part that software makers may pass on, under similar terms.
 - **GPU pack:** the user's computer downloads it from NVIDIA's packages. The app now names NVIDIA's two licences next to the button and links to them.
 
@@ -57,12 +62,11 @@ The causes of the earlier "not ready" verdict are removed or answered. The two W
 
 1. **Describing the packaged app.** Proposed: Harvionyx's own source stays MIT; the read-aloud process inside the app is offered as a whole under GPL-3.0-or-later; every other part keeps its own licence. Some lawyers and the Free Software Foundation could argue that the GPL covers more of the app. Because all of Harvionyx's code is public and MIT, that would change the label, not what users may do. Nobody can ship this app as closed source while it contains eSpeak NG.
 2. **Accepting terms.** Proposed: installing or using Syllorbit accepts the terms of the parts made by others. The Intel and NVIDIA licences ask for this.
-   The same two licences also bind the publisher. Whoever publishes the app agrees to defend Intel against claims that come from distributing it and to pay the costs, not to say that Intel guarantees or certifies the app, and not to use Intel's name to market it (section 2.1.D of `licenses/vendor/Intel-OpenMP-LICENSE.txt`). NVIDIA asks for the same defence only for use outside its licence (lines 314 to 324 of `licenses/vendor/NVIDIA-CUDA-LICENSE.txt`). The owner should read both before publishing.
+   NVIDIA's licence also binds the publisher: it asks for a defence against claims that come from use outside its terms (lines 314 to 324 of `licenses/vendor/NVIDIA-CUDA-LICENSE.txt`). The owner should read it before publishing. The wider duty in Intel's OpenMP terms is gone together with that file.
 3. **Older downloads.** Versions up to 1.3.0 are public and still hold the earlier parts: x264 and x265 next to closed code, an eSpeak NG copy with unknown source, and no offer of source. A source package cannot repair them. Proposed: once 1.4.0 is public and installed apps can update to it, remove the installers of the older releases and keep their notes. The steps for going back from 1.4 to 1.3.0 in [release-1.4.md](release-1.4.md) need the 1.3.0 installer, so they would then work only for people who still have that file.
 
 ## Still open
 
-- Intel's redistributable list for the two exact versions, see above. The owner can accept the evidence, ask Intel, or have the file replaced by LLVM's OpenMP runtime (Apache-2.0). A replacement would need new recognition and speed tests on Windows and on an Intel Mac.
 - The LGPL lets people take a program apart to debug their own change to FFmpeg. The notices allow that for everything except the Intel and NVIDIA files in the same program. A lawyer should confirm that this is enough.
 - `WinShell.dll`, a 3 KB helper in the installer, is called "Freeware" by its page and has no licence file. electron-builder puts it into every installer it makes. It only sets the program's name on shortcuts.
 - Voice and speech models are downloaded from Hugging Face. Their licences are what the uploader states.

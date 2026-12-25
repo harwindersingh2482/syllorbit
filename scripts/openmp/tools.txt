@@ -1,0 +1,8 @@
+# Only for building: none of this goes into the app. Installed into a folder of
+# its own, so the packaged worker cannot pick any of it up.
+zstandard==0.26.0 \
+    --hash=sha256:22edd4515816488af7e003d3e721d594a32432b11ee2fa3f5b97ad3e60a352e9 \
+    --hash=sha256:88a56cb98e85d682980ea6ae3e0774ab008a1ce86e92bf40abf28c533571f072 \
+    --hash=sha256:820522a414bd1e3765496b37213c14aac6100999daa337f9a20cfb17dffb0fca
+ziglang==0.15.2 ; sys_platform == "win32" \
+    --hash=sha256:ca80dc9c70dbdfdd9ee51d000de3501a95d33d9782ab9ab9b56f700484ebcd83

@@ -49,6 +49,8 @@ jobs:
           path: macos/.decoder-build/wheel
           key: decoder-${{ matrix.arch }}-${{ hashFiles('scripts/decoder/**', 'macos/scripts/build-mac-worker.sh') }}
       - name: Build the app and the DMG
+        env:
+          SYLLORBIT_COMPARE_SPEECH: '1'
         run: bash scripts/build-mac.sh
       - if: steps.decoder.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

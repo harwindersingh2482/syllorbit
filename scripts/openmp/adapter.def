@@ -1,0 +1,25 @@
+; Everything LLVM's runtime has itself is passed on to it unchanged.
+LIBRARY "libiomp5md.dll"
+EXPORTS
+  _vcomp_barrier
+  _vcomp_fork
+  _vcomp_set_num_threads
+  __kmpc_barrier = libomp.__kmpc_barrier
+  __kmpc_critical = libomp.__kmpc_critical
+  __kmpc_end_critical = libomp.__kmpc_end_critical
+  __kmpc_end_masked = libomp.__kmpc_end_masked
+  __kmpc_end_single = libomp.__kmpc_end_single
+  __kmpc_for_static_fini = libomp.__kmpc_for_static_fini
+  __kmpc_for_static_init_8 = libomp.__kmpc_for_static_init_8
+  __kmpc_fork_call = libomp.__kmpc_fork_call
+  __kmpc_global_thread_num = libomp.__kmpc_global_thread_num
+  __kmpc_masked = libomp.__kmpc_masked
+  __kmpc_push_num_threads = libomp.__kmpc_push_num_threads
+  __kmpc_push_proc_bind = libomp.__kmpc_push_proc_bind
+  __kmpc_single = libomp.__kmpc_single
+  omp_get_max_threads = libomp.omp_get_max_threads
+  omp_get_num_procs = libomp.omp_get_num_procs
+  omp_get_num_threads = libomp.omp_get_num_threads
+  omp_get_thread_num = libomp.omp_get_thread_num
+  omp_in_parallel = libomp.omp_in_parallel
+  omp_set_num_threads = libomp.omp_set_num_threads

@@ -1,4 +1,7 @@
 import json, sys, os
+# Between two pieces of work the threads stay awake for a moment, as they did
+# with Intel's OpenMP runtime. LLVM's lets them sleep at once, which costs speed.
+os.environ.setdefault("KMP_BLOCKTIME", "200")
 import faster_whisper
 from faster_whisper import WhisperModel
 from pathlib import Path

@@ -13,17 +13,17 @@ The Windows and Mac apps also contain the parts listed here. Each keeps its own 
 | `licenses/texts/` | GPL-3.0, GPL-2.0, LGPL-3.0, LGPL-2.1, Apache-2.0, GCC Runtime Library Exception 3.1 |
 | `licenses/npm/` | Licence files of the Node packages |
 | `licenses/python/` | Licence files of the Python packages and what is built into them |
-| `licenses/runtime/` | Python, OpenSSL, ncurses, FFmpeg, MinGW-w64, Electron and its Mac frameworks, elevate, and the Windows installer with its plug-ins |
-| `licenses/vendor/` | Intel and NVIDIA licences |
+| `licenses/runtime/` | Python, OpenSSL, ncurses, FFmpeg, MinGW-w64, Electron and its Mac frameworks, elevate, the Windows installer with its plug-ins, and Zig |
+| `licenses/vendor/` | Intel, NVIDIA and LLVM OpenMP licences |
 
 ## 1. How this list was made
 
-It describes version 1.4.0, checked on 25 December 2026 for Windows x64, Mac with Apple Silicon and Mac with an Intel processor.
+It describes version 1.4.0, checked on 26 December 2026 for Windows x64, Mac with Apple Silicon and Mac with an Intel processor.
 
 - **Node packages:** the entries of `package-lock.json` that ship, compared with the files in the built `app.asar`.
 - **Speech worker:** the built `whisper` folder, the installed package data and, for the Mac, the packages on PyPI with the versions in `macos/python/requirements-mac.lock.txt`.
 - **Program libraries:** their imports, version data and embedded text.
-- `scripts/check-parts.cjs` stops a build that contains a part which was left out on purpose, an FFmpeg with GPL parts, or no notices.
+- `scripts/check-parts.cjs` stops a build that contains a part which was left out on purpose, an FFmpeg with GPL parts, Intel's OpenMP runtime, or no notices.
 
 Where a part ships:
 
@@ -131,9 +131,10 @@ Where the Windows and Mac apps use different versions, both are given. The licen
 | faster-whisper | 1.2.1 | 1.2.1 | MIT | https://github.com/SYSTRAN/faster-whisper |
 | Silero VAD model (`silero_vad_v6.onnx`) | v6 | v6 | MIT | https://github.com/snakers4/silero-vad |
 | CTranslate2 | 4.9.0 | 4.9.5 | MIT; parts built into it are in `licenses/python/ctranslate2-third-party.txt` | https://github.com/OpenNMT/CTranslate2 |
-| Intel oneDNN (inside CTranslate2) | 3.1.1 | Intel Macs only | Apache-2.0 | https://github.com/uxlfoundation/oneDNN |
+| Intel oneDNN (inside CTranslate2) | 3.1.1 | 3.5.3, Intel Macs only | Apache-2.0 | https://github.com/uxlfoundation/oneDNN |
 | Intel oneMKL (inside CTranslate2) | 2025.3.0 | 2023.2, Intel Macs only | Intel Simplified Software License; see section 7 | https://www.intel.com |
-| Intel OpenMP runtime (`libiomp5md.dll`, `libiomp5.dylib`) | 2025.3.0 | 2023.2, Intel Macs only | Intel End User License Agreement for Developer Tools; see section 7 | https://www.intel.com |
+| LLVM OpenMP runtime (`libomp.dll`, `libomp.dylib`) | 23.1.7 | 23.1.7, Intel Macs only | Apache-2.0 WITH LLVM-exception; see section 7 | https://openmp.llvm.org |
+| OpenMP adapter (`libiomp5md.dll`), made by Harvionyx with the Zig compiler | 1.4.0 | not used | MIT; includes a few small functions from Zig 0.15.2, MIT (`licenses/runtime/Zig-LICENSE.txt`) | https://github.com/harwindersingh2482/syllorbit |
 | NVIDIA CUDA runtime (inside CTranslate2) | 12.x | not used | NVIDIA CUDA Toolkit licence; see section 8 | https://developer.nvidia.com/cuda-toolkit |
 | MinGW-w64 runtime and GCC runtime (inside the FFmpeg files) | as in the build tools | not used | MIT, BSD and similar (`licenses/runtime/MinGW-w64-runtime.txt`); GPL-3.0-or-later WITH GCC-exception-3.1 | https://www.mingw-w64.org |
 | PyAV, built by Harvionyx | 18.1.1 | 18.1.1 | BSD-3-Clause | https://github.com/PyAV-Org/PyAV |
@@ -208,16 +209,16 @@ Licence texts: `licenses/texts/LGPL-2.1.txt`, `licenses/texts/LGPL-3.0.txt`, `li
 
 tqdm ships unchanged. Its source is in the source package and at https://github.com/tqdm/tqdm.
 
-## 7. Intel files
+## 7. Intel oneMKL and the LLVM OpenMP runtime
 
-The speech worker on Windows and on Macs with an Intel processor contains Intel oneMKL (inside the CTranslate2 library) and the Intel OpenMP runtime. Copyright (C) Intel Corporation. They are not on Macs with Apple Silicon.
+**Intel oneMKL.** The speech worker on Windows and on Macs with an Intel processor contains Intel oneMKL, inside the CTranslate2 library. Copyright (C) Intel Corporation. It is not on Macs with Apple Silicon. It is passed on to you only as part of Syllorbit and under Intel's own terms, `licenses/vendor/Intel-Simplified-Software-License.txt`. By using Syllorbit you agree, for this Intel code only, that:
 
-These files are passed on to you only as part of Syllorbit and under Intel's own terms: `licenses/vendor/Intel-Simplified-Software-License.txt` for oneMKL, and `licenses/vendor/Intel-OpenMP-LICENSE.txt` (Windows) or `licenses/vendor/Intel-OpenMP-macOS-LICENSE.txt` (Mac) for the OpenMP runtime. By using Syllorbit you agree, for these Intel files only, that:
+- you do not reverse engineer, decompile or disassemble it, except where the law allows it regardless of such a term;
+- Intel gives no warranty for it, and Intel's liability is limited as its licence states.
 
-- you do not reverse engineer, decompile or disassemble them, except where the law allows it regardless of such a term;
-- Intel gives no warranty for them, and Intel's liability is limited as its licence states.
+**LLVM OpenMP runtime.** CTranslate2 is published with Intel's OpenMP runtime. Syllorbit does not pass that file on. It uses the OpenMP runtime of the LLVM project instead, unchanged, as built by conda-forge (`llvm-openmp` 23.1.7). On the Mac only its library path and signature differ. Licence: `licenses/vendor/LLVM-OpenMP-LICENSE.txt`.
 
-Open-source parts included in the OpenMP runtime are listed in `licenses/vendor/Intel-OpenMP-third-party-programs.txt`.
+On Windows the CTranslate2 library asks for a file with the name `libiomp5md.dll`. The file with that name in Syllorbit is not Intel's. It is a small adapter written by Harvionyx that hands the work to `libomp.dll`; its source is `scripts/openmp/adapter.c` in Syllorbit's source code.
 
 ## 8. NVIDIA files
 

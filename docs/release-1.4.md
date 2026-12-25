@@ -1,6 +1,6 @@
 # Syllorbit 1.4: what changed and how it was checked
 
-Date: 25 December 2026. This is the handover for the 1.4 upgrade: what was done for each requirement, which test shows it, how to go back, and what nobody has checked yet.
+Date: 26 December 2026. This is the handover for the 1.4 upgrade: what was done for each requirement, which test shows it, how to go back, and what nobody has checked yet.
 
 Three words are used on purpose:
 
@@ -64,6 +64,7 @@ Later work that was left out on purpose: folders, recipes, live catch-up, multil
 | No GPL video encoders and no unneeded NVIDIA or Microsoft files in the apps; nothing unknown in the apps or the Windows installer | Tested | `scripts/check-parts.cjs` on each built app and on the installer; `tests/check-parts.test.ts` |
 | The Windows installer holds exactly the files that were checked | Tested | Unpacked without running it: all 863 files identical to the checked app |
 | Our own audio decoder reads the same sound as the old one | Tested | 29 files in 29 kinds (WAV, MP3, M4A, MP4, MOV, MKV, WebM, OGG, Opus, FLAC, AMR and others): every sample identical |
+| LLVM's OpenMP runtime instead of Intel's, with the same speech results | Tested | `scripts/openmp/compare.py` and the section "New OpenMP runtime" below |
 | One eSpeak NG copy with known source instead of two | Tested | 3,132 phrases and 2,469 words: British English identical; US English writes one sound differently (`oːɹ`, now `ɔːɹ`) and nothing else. Read-aloud in the packaged app was transcribed back correctly |
 | Source code of the exact parts in one file | Tested | `scripts/source/make-source-package.py`; [LICENSING_REVIEW.md](LICENSING_REVIEW.md) says how each source was tied to the shipped file |
 
@@ -111,13 +112,30 @@ The brief's goal of 2 seconds is for a graphics card. That was not measured.
 
 In one of about 60 runs, on a heavily loaded computer, the paragraph break between the two sentences was missing. The words were the same.
 
+## New OpenMP runtime
+
+The speech part shares its work between processor cores with an OpenMP runtime. Intel's was replaced by LLVM's; [LICENSING_REVIEW.md](LICENSING_REVIEW.md) says why and how. The packaged speech worker with the old and with the new runtime got the same recordings, on the computer named above, with the Base model and the same settings:
+
+| Recording | Device | Words and punctuation | Largest move of a word | Before | Now |
+| --- | --- | --- | --- | --- | --- |
+| 7 seconds, 17 words | processor, 3 starts each | same | 0.00 s | 1.38 s | 1.36 s |
+| 48 seconds, ten different sentences, 105 words | processor, 3 starts each | same | 0.00 s | 3.28 s | 3.33 s |
+| 7 seconds | NVIDIA card, 4 starts each | same | 0.00 s | 0.20 s | 0.19 s |
+| 48 seconds | NVIDIA card, 4 starts each | same | 0.00 s | 0.75 s | 0.75 s |
+
+- The raw output of the speech model was the same to the last digit in eight starts with each runtime.
+- More than 25 starts on the NVIDIA card, some with a busy processor, ended normally.
+- Without one setting (`KMP_BLOCKTIME=200`, how long threads stay awake between two pieces of work) the new runtime took about a quarter longer. Intel's runtime uses that value by itself; the speech worker now asks for it.
+- For unclear or very repetitive speech the recogniser tries again with some chance in it. There, two starts can differ. That is so with either runtime.
+- Only the Base model was compared.
+
 ## Commands and results
 
-Run on 25 December 2026 on the final code.
+Run on 25 and 26 December 2026. The tests without a window ran on the final code.
 
 | Command | Result |
 | --- | --- |
-| `npx vitest run --root .` (in four parts, both copies) | 1,736 passed |
+| `npx vitest run --root .` (in four parts, both copies) | 1,783 passed |
 | `node --test tests/updater.node.cjs` | 19 passed |
 | `python -m unittest discover -p "test_*.py"` in `python` | 25 passed |
 | `npx tsc --noEmit -p .` here and in `macos` | clean |
@@ -190,4 +208,4 @@ When someone pauses for about half a second between two sentences, Syllorbit may
 
 1. **Licences.** The technical part is done. The owner still has to approve the wording and decide about the older downloads; see "Decisions for the owner" in [LICENSING_REVIEW.md](LICENSING_REVIEW.md).
 2. The Windows installer is not code-signed and the Mac app is not notarized.
-3. **Damaged settings file.** If `settings.json` cannot be read or holds a value the app does not know, Syllorbit stops while starting and shows no window. 1.3.0 did the same. The app never writes such a file itself, but a disk error could. Until this is fixed: rename `%APPDATA%\Syllorbit\settings.json` and start again. This is the next thing to repair.
+3. **Damaged settings file.** In the packages listed above (commit `402965b`), and in 1.3.0, Syllorbit stops while starting and shows no window if `settings.json` cannot be read or holds a value the app does not know. Way out there: rename `%APPDATA%\Syllorbit\settings.json` and start again. This is repaired in the source and needs a rebuild: the app starts, keeps every valid setting, puts an exact copy of the old file beside it, and says so. The repair is tested with automated tests, not yet in a started app.

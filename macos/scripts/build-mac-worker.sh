@@ -23,6 +23,21 @@ fi
 shasum -a 256 "$DECODER_WORK"/wheel/av-*.whl
 python -m pip install --find-links "$DECODER_WORK/wheel" -r python/requirements-mac.lock.txt "PyInstaller==6.22.3"
 python ../scripts/decoder/check-decoder.py ../tests/fixtures/known-speech.wav
+# Intel Macs: Intel's OpenMP file makes way for LLVM's; ../scripts/openmp/replace.py
+# says why and how. The tools stay outside the environment that gets packaged.
+SPEECH="$(python -c 'import ctranslate2, os; print(os.path.dirname(ctranslate2.__file__))')"
+rm -rf .openmp-build && mkdir -p .openmp-build/before .openmp-build/after
+cp -R "$SPEECH" .openmp-build/before/
+python -m pip install --quiet --target .openmp-build/tools --only-binary :all: --require-hashes -r ../scripts/openmp/tools.txt
+PYTHONPATH="$PWD/.openmp-build/tools" python ../scripts/openmp/replace.py "$SPEECH"
+if [ -e "$SPEECH/.dylibs/libomp.dylib" ] && [ -n "${SYLLORBIT_COMPARE_SPEECH:-}" ]; then
+  # The same recordings through both must give the same words at the same times.
+  cp -R "$SPEECH" .openmp-build/after/
+  export HARVIONYX_MODEL_DIR="$PWD/.openmp-build/models"
+  python python/transcribe.py --download base
+  python ../scripts/openmp/compare.py .openmp-build/before .openmp-build/after base cpu 3 ../tests/fixtures/known-speech.wav ../tests/fixtures/ten-sentences.wav
+  unset HARVIONYX_MODEL_DIR
+fi
 rm -rf python/dist python/build
 python -m PyInstaller --noconfirm --clean --onedir --name HarvionyxWhisperWorker \
   --distpath python/dist --workpath python/build --specpath python/build \

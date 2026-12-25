@@ -22,6 +22,25 @@ describe('parts that may ship', () => {
 
   it('accepts a clean build', () => expect(checkParts(folder, { archived: ['\\node_modules\\kokoro-js\\package.json'] })).toEqual([]));
 
+  it('wants LLVM\'s OpenMP runtime and refuses Intel\'s', () => {
+    const own = 'whisper/_internal/ctranslate2';
+    put(`${own}/ctranslate2.dll`);
+    expect(checkParts(folder)).toEqual([expect.stringContaining('does not have LLVM')]);
+    put(`${own}/libiomp5md.dll`, 'Intel(R) OMP version: 5.0');
+    put(`${own}/libomp.dll`, 'LLVM OMP version, but another build');
+    expect(checkParts(folder)).toEqual([expect.stringMatching(/libiomp5md\.dll: this is Intel/), expect.stringMatching(/libomp\.dll: not the OpenMP file that was tested/)]);
+    fs.rmSync(path.join(folder, own), { recursive: true });
+    put(`${own}/.dylibs/libctranslate2.4.9.5.dylib`, '@rpath/libomp.dylib');
+    expect(checkParts(folder)).toEqual([expect.stringContaining('does not have LLVM')]);
+    put(`${own}/.dylibs/libomp.dylib`, 'LLVM OMP version: 5.0');
+    expect(checkParts(folder)).toEqual([]);
+    put(`${own}/.dylibs/libiomp5.dylib`, 'Intel(R) OMP version: 5.0');
+    expect(checkParts(folder)).toHaveLength(2);
+    fs.rmSync(path.join(folder, own), { recursive: true });
+    put(`${own}/.dylibs/libctranslate2.4.9.5.dylib`, 'no OpenMP in the Apple Silicon one');
+    expect(checkParts(folder)).toEqual([]);
+  });
+
   it('refuses parts that were left out on purpose', () => {
     put('whisper/_internal/av.libs/libx264-165-abc.dll');
     put('whisper/_internal/ctranslate2/cudnn64_9.dll');
