@@ -23,7 +23,7 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 
 ---
 
-> **On a Mac?** Get the DMG from the [macOS release](https://github.com/harwindersingh2482/syllorbit/releases/latest) (Apple Silicon or Intel) and follow the [Mac setup guide](macos/MAC-SETUP-GUIDE.md). The Mac version lives in the [`macos`](macos) folder.
+> **On a Mac?** Get the DMG from the [macOS release](https://github.com/harwindersingh2482/syllorbit/releases/latest) (Apple Silicon or Intel, macOS 14 or newer) and follow the [Mac setup guide](macos/MAC-SETUP-GUIDE.md). The Mac version lives in the [`macos`](macos) folder.
 
 ## Why Syllorbit
 

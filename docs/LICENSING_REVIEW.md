@@ -45,7 +45,8 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 ## Intel and NVIDIA
 
 - **Intel oneMKL** (Windows and Intel Macs): the Intel Simplified Software License allows passing it on with its copyright notice and terms.
-- **Intel OpenMP** (`libiomp5md.dll`): byte for byte the file in Intel's own package `intel-openmp` 2025.3.0. Its licence allows passing on the files in Intel's redistributable list as part of a product, under terms that forbid reverse engineering of those files and pass on Intel's limit of liability. The notices, the installer and first-time setup now do that. **Not confirmed:** Intel's list itself (`redist.txt`) comes only with the compiler and was not available here.
+- **Intel OpenMP** (`libiomp5md.dll` on Windows, `libiomp5.dylib` on Intel Macs): the Windows file is byte for byte the one in Intel's own package `intel-openmp` 2025.3.0. The Mac file has the same content as the one in version 2023.2.0; only its library path and signature differ. Intel's licence allows passing on the files in Intel's redistributable list as part of a product, under terms that forbid reverse engineering of those files and pass on Intel's limit of liability. The notices, the installer and first-time setup now do that.
+  **Not confirmed:** the list itself for these two versions. Intel's pip and conda packages for both leave it out; it comes with the compiler. Copies that other projects published for compiler versions 2021.4, 2022.1, 2023.1 and 2025.1 all name `libiomp5md.dll`. No list for the Mac was found.
 - **NVIDIA CUDA runtime** (Windows): part of CTranslate2. NVIDIA's CUDA licence lists it as a part that software makers may pass on, under similar terms.
 - **GPU pack:** the user's computer downloads it from NVIDIA's packages. The app now names NVIDIA's two licences next to the button and links to them.
 
@@ -53,11 +54,12 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 
 1. **Describing the packaged app.** Proposed: Harvionyx's own source stays MIT; the read-aloud process inside the app is offered as a whole under GPL-3.0-or-later; every other part keeps its own licence. Some lawyers and the Free Software Foundation could argue that the GPL covers more of the app. Because all of Harvionyx's code is public and MIT, that would change the label, not what users may do. Nobody can ship this app as closed source while it contains eSpeak NG.
 2. **Accepting terms.** Proposed: installing or using Syllorbit accepts the terms of the parts made by others. The Intel and NVIDIA licences ask for this.
-3. **Older downloads.** Versions up to 1.3.0 are public and still hold the earlier parts: x264 and x265 next to closed code, an eSpeak NG copy with unknown source, and no offer of source. A source package cannot repair them. Proposed: once 1.4.0 is public and installed apps can update to it, remove the installers of the older releases and keep their notes.
+   The same two licences also bind the publisher. Whoever publishes the app agrees to defend Intel against claims that come from distributing it and to pay the costs, not to say that Intel guarantees or certifies the app, and not to use Intel's name to market it (section 2.1.D of `licenses/vendor/Intel-OpenMP-LICENSE.txt`). NVIDIA asks for the same defence only for use outside its licence (lines 314 to 324 of `licenses/vendor/NVIDIA-CUDA-LICENSE.txt`). The owner should read both before publishing.
+3. **Older downloads.** Versions up to 1.3.0 are public and still hold the earlier parts: x264 and x265 next to closed code, an eSpeak NG copy with unknown source, and no offer of source. A source package cannot repair them. Proposed: once 1.4.0 is public and installed apps can update to it, remove the installers of the older releases and keep their notes. The steps for going back from 1.4 to 1.3.0 in [release-1.4.md](release-1.4.md) need the 1.3.0 installer, so they would then work only for people who still have that file.
 
 ## Still open
 
-- Intel's redistributable list, see above. If it does not name the file, LLVM's OpenMP runtime (Apache-2.0) is the usual replacement and would need a new recognition test.
+- Intel's redistributable list for the two exact versions, see above. The owner can accept the evidence, ask Intel, or have the file replaced by LLVM's OpenMP runtime (Apache-2.0). A replacement would need new recognition and speed tests on Windows and on an Intel Mac.
 - The LGPL lets people take a program apart to debug their own change to FFmpeg. The notices allow that for everything except the Intel and NVIDIA files in the same program. A lawyer should confirm that this is enough.
 - Voice and speech models are downloaded from Hugging Face. Their licences are what the uploader states.
 - The Windows files are not code-signed and the Mac apps are not notarized. This is not a licence matter.

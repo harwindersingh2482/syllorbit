@@ -13,7 +13,7 @@ This folder is the macOS version of Syllorbit. This guide has two parts:
 
 ### What you need
 
-- A Mac with macOS 12 or newer.
+- A Mac with macOS 14 or newer. The app may open on macOS 12 and 13, but speech to text is not made for them.
 - The right DMG for your Mac:
   - **Apple Silicon** (M1, M2, M3, M4): the file ending in `mac-arm64.dmg`
   - **Intel** Mac: the file ending in `mac-x64.dmg`

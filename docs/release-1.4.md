@@ -160,6 +160,10 @@ This was tried with made-up data and the real 1.3.0 code: all 4 of 4 notes came 
 
 Notes that an earlier version had already dropped at the 500 limit cannot be brought back.
 
+## Correction: macOS 14, not 12
+
+Earlier guides said macOS 12 or newer. The speech part uses ONNX Runtime 1.32.0 on Apple Silicon and NumPy 2.4.6 on both kinds of Mac in versions made for macOS 14. The public 1.3.0 app was built with the same ones. The app may open on macOS 12 and 13, but speech to text cannot be expected to work there. The guide, the release notes and the website text now say macOS 14.
+
 ## Not verified
 
 - **Mac.** The Mac copy has the same changes, its tests pass on Windows, and GitHub builds and checks the packages on Mac computers. Nobody has used 1.4 by hand on a Mac. The dictation key could not be tried on GitHub's Macs, because a person has to allow keyboard access there.
@@ -168,6 +172,7 @@ Notes that an earlier version had already dropped at the 500 limit cannot be bro
 - A clean Windows computer. The packaged app was started from its folder; the installer itself was not run here because it would replace the installed app.
 - Notes written by a real AI provider. The tests use made-up answers.
 - Speed on battery.
+- Any Mac other than GitHub's own, which run macOS 15. macOS 14 itself was not tried.
 
 ## Open before wide distribution
 
