@@ -92,6 +92,8 @@ function checkParts(resources, { archived } = {}) {
     for (const option of ['--enable-gpl', '--enable-nonfree', '--enable-version3', '--enable-lib']) if (data.includes(option)) problems.push(`${name}: built with ${option}`);
   }
   problems.push(...checkOpenMP(resources, files));
+  const tools = new Set(files.map(name => name.match(/^whisper\/_internal\/(Cython|setuptools|pip|wheel|delocate|delvewheel|ziglang|zstandard)(?=[-/.])/i)?.[1]).filter(Boolean));
+  for (const tool of tools) problems.push(`whisper: ${tool} is a build tool and does not belong in the app`);
   for (const name of archived || []) if (/^\/?node_modules\/(phonemizer|sharp|@img)\//.test(name.replaceAll('\\', '/'))) problems.push(`app.asar holds ${name}`);
   for (const name of NOTICES) if (!files.includes(name)) problems.push(`missing notice: ${name}`);
   // On Windows this file is next to the program, on a Mac inside the resources.

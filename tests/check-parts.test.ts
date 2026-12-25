@@ -67,6 +67,13 @@ describe('parts that may ship', () => {
     expect(checkInstaller(inside).sort()).toEqual([expect.stringContaining('StdUtils.dll: another version'), expect.stringContaining('other.dll: nobody has checked')]);
   });
 
+  it('refuses build tools that slipped into the speech worker', () => {
+    put('whisper/_internal/Cython/Compiler/Code.cpython-311-darwin.so');
+    put('whisper/_internal/setuptools/_vendor/jaraco/text/Lorem ipsum.txt');
+    put('whisper/_internal/numpy/core.py');
+    expect(checkParts(folder)).toEqual([expect.stringContaining('Cython is a build tool'), expect.stringContaining('setuptools is a build tool')]);
+  });
+
   it('refuses a library nobody has looked at', () => {
     put('whisper/_internal/av.libs/libsomething-1.dll');
     expect(checkParts(folder)).toEqual([expect.stringContaining('libsomething-1.dll')]);

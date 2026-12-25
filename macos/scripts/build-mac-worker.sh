@@ -8,7 +8,7 @@ if ! "$PYTHON" -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= 
   echo "Python 3.10, 3.11 or 3.12 is needed (found: $("$PYTHON" --version 2>&1)). Set HARVIONYX_PYTHON to one of those." >&2
   exit 1
 fi
-"$PYTHON" -m venv .venv-build
+"$PYTHON" -m venv --clear .venv-build
 # shellcheck disable=SC1091
 source .venv-build/bin/activate
 python -m pip install --upgrade pip
@@ -17,8 +17,15 @@ export MACOSX_DEPLOYMENT_TARGET=12.0 DECODER_WORK="$PWD/.decoder-build"
 if [ -s "$DECODER_WORK/wheel/build-info.txt" ]; then
   echo "Using the decoder that was built before:"
 else
-  bash ../scripts/decoder/build-ffmpeg.sh "$DECODER_WORK/ffmpeg-out"
-  bash ../scripts/decoder/build-pyav.sh "$DECODER_WORK/ffmpeg-out" "$DECODER_WORK/wheel" python
+  # Its build tools get an environment of their own. In the one that is packaged
+  # below, Cython and setuptools would end up in the app.
+  python -m venv --clear .venv-decoder
+  (
+    # shellcheck disable=SC1091
+    source .venv-decoder/bin/activate
+    bash ../scripts/decoder/build-ffmpeg.sh "$DECODER_WORK/ffmpeg-out"
+    bash ../scripts/decoder/build-pyav.sh "$DECODER_WORK/ffmpeg-out" "$DECODER_WORK/wheel" python
+  )
 fi
 shasum -a 256 "$DECODER_WORK"/wheel/av-*.whl
 python -m pip install --find-links "$DECODER_WORK/wheel" -r python/requirements-mac.lock.txt "PyInstaller==6.22.3"
