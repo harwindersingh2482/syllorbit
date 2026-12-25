@@ -4,11 +4,10 @@ Checked on 25 December 2026, for the Windows app and both Mac apps. This is an e
 
 ## Result
 
-The causes of the earlier "not ready" verdict are removed or answered. Three things are left before a public release:
+The causes of the earlier "not ready" verdict are removed or answered. The two Windows installers and both Mac apps were built from commit `402965b`, and `scripts/check-parts.cjs` passes on each. The source package for exactly these files is made. Two things are left before a public release:
 
-1. The owner approves the wording in "Decisions for the owner".
-2. The packages are rebuilt, and `scripts/check-parts.cjs` passes on each.
-3. The packages are signed with the release key, and the source package is published next to them.
+1. The owner decides the three points in "Decisions for the owner" and accepts or closes the points in "Still open".
+2. The packages are signed with the release key, and the source package is published next to them.
 
 ## What changed since 1.3.0
 
@@ -20,6 +19,7 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 | NVIDIA `cudnn64_9.dll` without a licence. | Left out. Nothing in the worker refers to it, and recognition works without it. |
 | Microsoft `DirectML.dll`, not needed and without terms. | Left out. Read-aloud uses the processor only. |
 | `sharp` and libvips (LGPL), never used. | Left out. |
+| PyAV 18.1.0 (Windows), which its makers withdrew because of a memory error with some audio files. | PyAV 18.1.1, which repairs that. |
 | Two LGPL plug-ins inside the Windows installer itself, StdUtils and nsis7z, not mentioned anywhere. | Named, with licence texts and source. The other files in the installer were looked at too. |
 | Three MIT frameworks that Electron puts into the Mac app, not mentioned anywhere. | Named, with licence texts. |
 | Most licence texts missing; Mac app never reviewed. | All texts are in `licenses/`; the notices cover all three apps. |

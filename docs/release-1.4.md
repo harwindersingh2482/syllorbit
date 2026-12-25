@@ -62,7 +62,7 @@ Later work that was left out on purpose: folders, recipes, live catch-up, multil
 | Requirement | State | Check |
 | --- | --- | --- |
 | No GPL video encoders and no unneeded NVIDIA or Microsoft files in the apps; nothing unknown in the apps or the Windows installer | Tested | `scripts/check-parts.cjs` on each built app and on the installer; `tests/check-parts.test.ts` |
-| The Windows installer holds exactly the files that were checked | Tested | Unpacked without running it: all 856 files identical to the checked app |
+| The Windows installer holds exactly the files that were checked | Tested | Unpacked without running it: all 863 files identical to the checked app |
 | Our own audio decoder reads the same sound as the old one | Tested | 29 files in 29 kinds (WAV, MP3, M4A, MP4, MOV, MKV, WebM, OGG, Opus, FLAC, AMR and others): every sample identical |
 | One eSpeak NG copy with known source instead of two | Tested | 3,132 phrases and 2,469 words: British English identical; US English writes one sound differently (`oːɹ`, now `ɔːɹ`) and nothing else. Read-aloud in the packaged app was transcribed back correctly |
 | Source code of the exact parts in one file | Tested | `scripts/source/make-source-package.py`; [LICENSING_REVIEW.md](LICENSING_REVIEW.md) says how each source was tied to the shipped file |
@@ -117,7 +117,7 @@ Run on 25 December 2026 on the final code.
 
 | Command | Result |
 | --- | --- |
-| `npx vitest run --root .` (in four parts, both copies) | 1,734 passed |
+| `npx vitest run --root .` (in four parts, both copies) | 1,736 passed |
 | `node --test tests/updater.node.cjs` | 19 passed |
 | `python -m unittest discover -p "test_*.py"` in `python` | 25 passed |
 | `npx tsc --noEmit -p .` here and in `macos` | clean |
@@ -138,12 +138,17 @@ Pictures of the new screens are in [screenshots/1.4](screenshots/1.4).
 
 | File in `release` | Size | SHA-256 |
 | --- | --- | --- |
-| `Syllorbit-1.4.0-Setup.exe` (for new installs) | 238,664,915 bytes | `f3019d2389ec03e0afb5e774a4420ef2b4acf419ad567172b6569934877ef349` |
-| `Syllorbit-1.4.0-x64-Setup.exe` (for the in-app update) | 238,471,355 bytes | `e6e6542200620706060e0d2a2098da91df30fbadfa6921dd2a9d61720ede6c3f` |
+| `Syllorbit-1.4.0-Setup.exe` (Windows, new installs) | 209,542,417 bytes | `3e466d3807407d8dc651ab2bcf86a27dd6d77d7b81bacf2ac316b6edaa62aa9f` |
+| `Syllorbit-1.4.0-x64-Setup.exe` (Windows, in-app update) | 209,347,833 bytes | `f35511c96ed97f300836a279f133de1d77e250aba3eea3ab34add3cd9dc2348f` |
+| `Syllorbit-1.4.0-mac-arm64.dmg` (Apple Silicon) | 257,346,712 bytes | `3ca0624d1db77239704f160ce166e136068489d6331e87cef3cc1eda1f316e01` |
+| `Syllorbit-1.4.0-mac-x64.dmg` (Intel) | 275,829,647 bytes | `7cb581afb96e9f1137a60823e332bcda99a70d982d4e68216cd29b79077718dc` |
+| `Syllorbit-1.4.0-source-of-bundled-parts.zip` | 69,655,449 bytes | `5541a6d3a8fb48bdf4ec20e26309fd9f6b2ebf21fff153d1915f8a39cd12d80a` |
 
-The in-app update accepts a package only with a proof signed by the project's own release key. The proofs, `SHA256SUMS.txt` and the two Mac packages belong on the release page; without them there is no release.
+All of them come from commit `402965b`. The 142 notice and licence files are the same in all three apps, and the notices and source guide in the source package match them.
 
-GitHub built the Mac packages from commit `a4cad6e` ([run 51816015329](https://github.com/harwindersingh2482/syllorbit/actions/runs/51816015329)): Apple Silicon 277,136,906 bytes, Intel 298,765,772 bytes. On both kinds of Mac the app started and stayed open, the speech part started, a good update was installed, and damaged or wrong updates were refused.
+**Not signed yet.** The in-app update accepts a package only with a proof signed by the project's own release key. `node scripts/update-release.cjs sign` makes the three proofs and `SHA256SUMS.txt`; without them there is no release.
+
+GitHub built the Mac packages ([run 51829627001](https://github.com/harwindersingh2482/syllorbit/actions/runs/51829627001)). On both kinds of Mac the app started and stayed open, the speech part and the key helper started, a good update was installed, and damaged or wrong updates were refused.
 
 ## Going from 1.3 to 1.4, and back
 
@@ -166,6 +171,10 @@ Notes that an earlier version had already dropped at the 500 limit cannot be bro
 Earlier guides said macOS 12 or newer. The speech part uses ONNX Runtime 1.32.0 on Apple Silicon and NumPy 2.4.6 on both kinds of Mac in versions made for macOS 14. The public 1.3.0 app was built with the same ones. The app may open on macOS 12 and 13, but speech to text cannot be expected to work there. The guide, the release notes and the website text now say macOS 14.
 
 The small helper for the hold key was compiled only for the build computer's own system, macOS 15. It is now made for macOS 12 and newer. The Mac build stops if any part asks for more than macOS 14.
+
+## Known: a line break can come and go
+
+When someone pauses for about half a second between two sentences, Syllorbit may or may not start a new line there. The recogniser measures the same pause slightly differently from one start of the app to the next (0.46 or 0.56 seconds in the test recording; the limit is 0.495). The recognised words were the same every time. This is not new: it also happened with the earlier audio decoder, in 3 of 14 starts.
 
 ## Not verified
 
