@@ -170,7 +170,7 @@ Pictures of the new screens are in [screenshots/1.4](screenshots/1.4).
 
 The Windows files come from commit `960f145`, the Mac files from `481af23`. Between the two only the Mac build script, the parts check and tests changed, nothing that is in the Windows app. The 141 notice and licence files are the same in all three apps, and the notices and source guide in the source package match them.
 
-**Not signed yet.** The in-app update accepts a package only with a proof signed by the project's own release key. `node scripts/update-release.cjs sign` makes the three proofs and `SHA256SUMS.txt`; without them there is no release.
+**Signed on 26 December 2026** with the project's own release key. `node scripts/update-release.cjs verify` confirmed the three proofs and `SHA256SUMS.txt`. The in-app update accepts a package only with such a proof.
 
 GitHub built the Mac packages ([run 51842541407](https://github.com/harwindersingh2482/syllorbit/actions/runs/51842541407)). On both kinds of Mac the app started and stayed open, the speech part and the key helper started, a good update was installed, and damaged or wrong updates were refused. Compared with the packages of the day before, the only other files are LLVM's OpenMP file in place of Intel's (Intel Mac) and the licence texts that go with it.
 
@@ -212,5 +212,5 @@ When someone pauses for about half a second between two sentences, Syllorbit may
 
 ## Open before wide distribution
 
-1. **Licences.** The technical part is done. The owner still has to approve the wording and decide about the older downloads; see "Decisions for the owner" in [LICENSING_REVIEW.md](LICENSING_REVIEW.md).
+1. **Licences.** The owner accepted the wording and NVIDIA's terms. Points that stay open are in [LICENSING_REVIEW.md](LICENSING_REVIEW.md).
 2. The Windows installer is not code-signed and the Mac app is not notarized.

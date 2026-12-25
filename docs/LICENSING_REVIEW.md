@@ -4,10 +4,7 @@ Checked on 26 December 2026, for the Windows app and both Mac apps. This is an e
 
 ## Result
 
-The causes of the earlier "not ready" verdict are removed or answered, and `scripts/check-parts.cjs` passes on the Windows installer and on both Mac apps. [release-1.4.md](release-1.4.md) names the exact files and the commits they were built from. The source package for exactly these files is made. Two things are left before the public release, and only the owner can do them:
-
-1. Read the points in "Decisions for the owner", above all NVIDIA's terms in point 2, and accept them or say what should change.
-2. Sign the packages with the release key.
+The causes of the earlier "not ready" verdict are removed or answered, and `scripts/check-parts.cjs` passes on the Windows installer and on both Mac apps. [release-1.4.md](release-1.4.md) names the exact files and the commits they were built from. The source package for exactly these files is made. On 26 December 2026 the owner accepted the licence wording and NVIDIA's terms described under "Decisions for the owner", and signed the packages with the release key.
 
 ## What changed since 1.3.0
 
@@ -59,6 +56,8 @@ The causes of the earlier "not ready" verdict are removed or answered, and `scri
 - **GPU pack:** the user's computer downloads it from NVIDIA's packages. The app now names NVIDIA's two licences next to the button and links to them.
 
 ## Decisions for the owner
+
+The owner accepted points 1 and 2 on 26 December 2026.
 
 1. **Describing the packaged app.** Proposed: Harvionyx's own source stays MIT; the read-aloud process inside the app is offered as a whole under GPL-3.0-or-later; every other part keeps its own licence. Some lawyers and the Free Software Foundation could argue that the GPL covers more of the app. Because all of Harvionyx's code is public and MIT, that would change the label, not what users may do. Nobody can ship this app as closed source while it contains eSpeak NG.
 2. **Accepting terms.** Proposed: installing or using Syllorbit accepts the terms of the parts made by others. The Intel and NVIDIA licences ask for this.
