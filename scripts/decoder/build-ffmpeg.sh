@@ -24,7 +24,11 @@ OPTIONS=(
   --disable-filters --enable-filter=abuffer,abuffersink,aformat,anull,aresample
 )
 case "$(uname -s)" in
-  MINGW*|MSYS*) OPTIONS+=(--target-os=mingw32 --arch=x86_64 --disable-pthreads --enable-w32threads --extra-ldflags=-static-libgcc) ;;
+  MINGW*|MSYS*)
+    # The compiler adds its thread helper on its own. Found here first, it goes
+    # into the libraries instead of shipping as one more DLL.
+    mkdir -p "$WORK/static"; cp "$MINGW_PREFIX"/lib/lib{win,}pthread.a "$WORK/static/"
+    OPTIONS+=(--target-os=mingw32 --arch=x86_64 --disable-pthreads --enable-w32threads "--extra-ldflags=-static-libgcc -L$(cygpath -m "$WORK/static")") ;;
   Darwin) OPTIONS+=(--cc=clang --disable-audiotoolbox --disable-videotoolbox) ;;
 esac
 ./configure "${OPTIONS[@]}" > configured.txt || { cat configured.txt; tail -40 ffbuild/config.log; exit 1; }
