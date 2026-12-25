@@ -1,0 +1,32 @@
+name: Verify eSpeak NG source
+
+# Rebuilds the bundled eSpeak NG engine from the source we offer and compares
+# it with the shipped files, so the source offer is known to be the right one.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/source/verify-espeak.sh'
+      - 'scripts/source/compare-espeak.py'
+      - '.github/workflows/verify-espeak.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq autoconf automake libtool pkg-config
+      - run: bash scripts/source/verify-espeak.sh "$RUNNER_TEMP/espeak"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: espeak-check
+          path: |
+            ${{ runner.temp }}/espeak/result.txt
+            ${{ runner.temp }}/espeak/build.log
+            ${{ runner.temp }}/espeak/espeak-ng/emscripten/espeak-ng.js
+            ${{ runner.temp }}/espeak/espeak-ng/emscripten/espeak-ng.data
