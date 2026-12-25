@@ -4,10 +4,10 @@ Checked on 26 December 2026, for the Windows app and both Mac apps. This is an e
 
 ## Result
 
-The causes of the earlier "not ready" verdict are removed or answered. The two Windows installers and both Mac apps were built from commit `402965b`, and `scripts/check-parts.cjs` passes on each. The source package for exactly these files is made. Two things are left before a public release:
+The causes of the earlier "not ready" verdict are removed or answered, and `scripts/check-parts.cjs` passes on the Windows installer and on both Mac apps. [release-1.4.md](release-1.4.md) names the exact files and the commits they were built from. The source package for exactly these files is made. Two things are left before the public release, and only the owner can do them:
 
-1. The owner decides the three points in "Decisions for the owner" and accepts or closes the points in "Still open".
-2. The packages are signed with the release key, and the source package is published next to them.
+1. Read the points in "Decisions for the owner", above all NVIDIA's terms in point 2, and accept them or say what should change.
+2. Sign the packages with the release key.
 
 ## What changed since 1.3.0
 
@@ -63,7 +63,7 @@ The causes of the earlier "not ready" verdict are removed or answered. The two W
 1. **Describing the packaged app.** Proposed: Harvionyx's own source stays MIT; the read-aloud process inside the app is offered as a whole under GPL-3.0-or-later; every other part keeps its own licence. Some lawyers and the Free Software Foundation could argue that the GPL covers more of the app. Because all of Harvionyx's code is public and MIT, that would change the label, not what users may do. Nobody can ship this app as closed source while it contains eSpeak NG.
 2. **Accepting terms.** Proposed: installing or using Syllorbit accepts the terms of the parts made by others. The Intel and NVIDIA licences ask for this.
    NVIDIA's licence also binds the publisher: it asks for a defence against claims that come from use outside its terms (lines 314 to 324 of `licenses/vendor/NVIDIA-CUDA-LICENSE.txt`). The owner should read it before publishing. The wider duty in Intel's OpenMP terms is gone together with that file.
-3. **Older downloads.** Versions up to 1.3.0 are public and still hold the earlier parts: x264 and x265 next to closed code, an eSpeak NG copy with unknown source, and no offer of source. A source package cannot repair them. Proposed: once 1.4.0 is public and installed apps can update to it, remove the installers of the older releases and keep their notes. The steps for going back from 1.4 to 1.3.0 in [release-1.4.md](release-1.4.md) need the 1.3.0 installer, so they would then work only for people who still have that file.
+3. **Older downloads.** The owner decided on 26 December 2026 to keep them for now. Versions up to 1.3.0 are public and still hold the earlier parts: x264 and x265 next to closed code, an eSpeak NG copy with unknown source, and no offer of source. A source package cannot repair them. Still proposed for later: once 1.4.0 is public and installed apps can update to it, remove the installers of the older releases and keep their notes. The steps for going back from 1.4 to 1.3.0 in [release-1.4.md](release-1.4.md) need the 1.3.0 installer, so they would then work only for people who still have that file.
 
 ## Still open
 

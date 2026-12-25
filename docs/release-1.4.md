@@ -20,6 +20,7 @@ Three words are used on purpose:
 | Damaged part, full disk, failed finish | Tested with simulated failures | same | journal unit tests |
 | Parts of one meeting share one timeline | Tested | `electron/meeting-model.cjs` | unit tests; end-to-end playback in both parts |
 | A 1.3.0 profile opens unchanged, and can be restored | Tested | `electron/meeting-notes-store.cjs` | `tests/upgrade-from-1.3.test.ts`, `tests/packaged.e2e.cjs` |
+| A damaged settings file no longer stops the start; every readable setting is kept, with an exact copy of the old file | Tested | `electron/settings-store.cjs` | `tests/settings-store.test.ts`, `tests/settings-recovery.test.tsx`, `tests/settings-recovery.e2e.cjs` (packaged app: one unknown value, file cut off in the middle, file held by another program) |
 | Dictation goes to the field where it started, or becomes a draft; never into a password field unasked | Tested | `electron/writing-target.cjs` | `tests/writing-target.test.ts`, `tests/paste-target.e2e.cjs` |
 | The clipboard is put back after a paste | Tested | `native/ClipboardKeeper.cs`, `electron/text-inserter.cjs` | `tests/clipboard.e2e.cjs` on the real Windows clipboard |
 
@@ -78,7 +79,9 @@ Later work that was left out on purpose: folders, recipes, live catch-up, multil
 6. Dictation could type into a password field, where nobody can see it.
 7. When another program took the front in the way launchers do, Electron still called Syllorbit's window focused. Dictation could then be typed into a different field than the one it started in. Now the system decides which program is in front.
 8. On the meeting page, several fields and buttons had lost their style and were white boxes in the dark theme. `tests/screens.e2e.cjs` now reports any control without a style.
-9. Searching a very large library was slower than needed (typical search 41 ms, now 12 ms, same results).
+9. With a damaged `settings.json`, or one value the app does not know, Syllorbit ended before showing a window. 1.3.0 does so too.
+10. When the Mac build had to make the audio decoder first, Cython and setuptools from that step ended up inside the app. They now stay out, and the parts check stops at such tools.
+11. Searching a very large library was slower than needed (typical search 41 ms, now 12 ms, same results).
 
 ## Measurements
 
@@ -123,11 +126,13 @@ The speech part shares its work between processor cores with an OpenMP runtime. 
 | 7 seconds | NVIDIA card, 4 starts each | same | 0.00 s | 0.20 s | 0.19 s |
 | 48 seconds | NVIDIA card, 4 starts each | same | 0.00 s | 0.75 s | 0.75 s |
 
+- The worker inside the final Windows package was compared once more with the earlier one, two starts each on both devices: the same result, 3.20 s and 3.21 s for the 48 seconds on the processor.
+- **Intel Mac** (GitHub's macOS 15 computer, 3 starts each, [run 51839357347](https://github.com/harwindersingh2482/syllorbit/actions/runs/51839357347)): same words in both recordings, largest move 0.00 s, 1.70 s before and 1.50 s now, 5.00 s before and 4.90 s now. The normal Mac build repeats this comparison every time and stops if it fails. Apple Silicon has never used OpenMP, so nothing changed there.
 - The raw output of the speech model was the same to the last digit in eight starts with each runtime.
 - More than 25 starts on the NVIDIA card, some with a busy processor, ended normally.
 - Without one setting (`KMP_BLOCKTIME=200`, how long threads stay awake between two pieces of work) the new runtime took about a quarter longer. Intel's runtime uses that value by itself; the speech worker now asks for it.
 - For unclear or very repetitive speech the recogniser tries again with some chance in it. There, two starts can differ. That is so with either runtime.
-- Only the Base model was compared.
+- **Other models.** Tiny and Small (English) also gave the same words at the same times. For the 48 seconds: Tiny on the processor 1.84 s before and 1.78 s now, Small on the processor 6.99 s and 7.29 s, Small on the NVIDIA card 1.48 s and 1.38 s (one or two starts each). The larger models were not compared.
 
 ## Commands and results
 
@@ -135,13 +140,14 @@ Run on 25 and 26 December 2026. The tests without a window ran on the final code
 
 | Command | Result |
 | --- | --- |
-| `npx vitest run --root .` (in four parts, both copies) | 1,783 passed |
+| `npx vitest run --root .` (in four parts, both copies) | 1,784 passed |
 | `node --test tests/updater.node.cjs` | 19 passed |
 | `python -m unittest discover -p "test_*.py"` in `python` | 25 passed |
 | `npx tsc --noEmit -p .` here and in `macos` | clean |
 | `node tests/regression-probe.cjs` (the ten questions of the review) | no gaps |
 | `electron tests/clipboard.e2e.cjs` | passed |
-| `node tests/packaged.e2e.cjs` | passed |
+| `node tests/packaged.e2e.cjs` | passed; speech to text warm 1.03 s, first time 5.6 s |
+| `node tests/settings-recovery.e2e.cjs` | passed, each case with two starts |
 | `node tests/paste-target.e2e.cjs` | passed: 3 of 3 arrived once in the right field, clipboard put back; moved to another field and password field: nothing typed, draft kept |
 | `node tests/screens.e2e.cjs` (light, dark, 125 to 200% zoom, narrow, high contrast, setup) | no problems found |
 | `node tests/meeting-capture.e2e.cjs` (ends the app during a recording) | passed, all sound recovered |
@@ -156,17 +162,17 @@ Pictures of the new screens are in [screenshots/1.4](screenshots/1.4).
 
 | File in `release` | Size | SHA-256 |
 | --- | --- | --- |
-| `Syllorbit-1.4.0-Setup.exe` (Windows, new installs) | 209,542,417 bytes | `3e466d3807407d8dc651ab2bcf86a27dd6d77d7b81bacf2ac316b6edaa62aa9f` |
-| `Syllorbit-1.4.0-x64-Setup.exe` (Windows, in-app update) | 209,347,833 bytes | `f35511c96ed97f300836a279f133de1d77e250aba3eea3ab34add3cd9dc2348f` |
-| `Syllorbit-1.4.0-mac-arm64.dmg` (Apple Silicon) | 257,346,712 bytes | `3ca0624d1db77239704f160ce166e136068489d6331e87cef3cc1eda1f316e01` |
-| `Syllorbit-1.4.0-mac-x64.dmg` (Intel) | 275,829,647 bytes | `7cb581afb96e9f1137a60823e332bcda99a70d982d4e68216cd29b79077718dc` |
-| `Syllorbit-1.4.0-source-of-bundled-parts.zip` | 69,655,449 bytes | `5541a6d3a8fb48bdf4ec20e26309fd9f6b2ebf21fff153d1915f8a39cd12d80a` |
+| `Syllorbit-1.4.0-Setup.exe` (Windows, new installs) | 209,228,377 bytes | `ec217e69409f4f95b2735b32ba17a28880905f3375bb92859a6840b15b490645` |
+| `Syllorbit-1.4.0-x64-Setup.exe` (Windows, in-app update) | 209,033,793 bytes | `10ed13a767acfa9e0b772c1c8c80274dc296a5d01ca0ae095fcaa5931089fbbb` |
+| `Syllorbit-1.4.0-mac-arm64.dmg` (Apple Silicon) | 257,340,390 bytes | `a0b3ba185a285c5957b7f361f03567996952c37417dc3f52984d269caabce1cd` |
+| `Syllorbit-1.4.0-mac-x64.dmg` (Intel) | 275,565,693 bytes | `23e16f88ac9ef1c5c81444baccce70e1614d31cc698239b407445042ee83c3b5` |
+| `Syllorbit-1.4.0-source-of-bundled-parts.zip` | 69,655,674 bytes | `1c1722f816bdf86c314b90bffcb474601b8c9ab8994515c55610b5f97b8514ac` |
 
-All of them come from commit `402965b`. The 142 notice and licence files are the same in all three apps, and the notices and source guide in the source package match them.
+The Windows files come from commit `960f145`, the Mac files from `481af23`. Between the two only the Mac build script, the parts check and tests changed, nothing that is in the Windows app. The 141 notice and licence files are the same in all three apps, and the notices and source guide in the source package match them.
 
 **Not signed yet.** The in-app update accepts a package only with a proof signed by the project's own release key. `node scripts/update-release.cjs sign` makes the three proofs and `SHA256SUMS.txt`; without them there is no release.
 
-GitHub built the Mac packages ([run 51829627001](https://github.com/harwindersingh2482/syllorbit/actions/runs/51829627001)). On both kinds of Mac the app started and stayed open, the speech part and the key helper started, a good update was installed, and damaged or wrong updates were refused.
+GitHub built the Mac packages ([run 51842541407](https://github.com/harwindersingh2482/syllorbit/actions/runs/51842541407)). On both kinds of Mac the app started and stayed open, the speech part and the key helper started, a good update was installed, and damaged or wrong updates were refused. Compared with the packages of the day before, the only other files are LLVM's OpenMP file in place of Intel's (Intel Mac) and the licence texts that go with it.
 
 ## Going from 1.3 to 1.4, and back
 
@@ -208,4 +214,3 @@ When someone pauses for about half a second between two sentences, Syllorbit may
 
 1. **Licences.** The technical part is done. The owner still has to approve the wording and decide about the older downloads; see "Decisions for the owner" in [LICENSING_REVIEW.md](LICENSING_REVIEW.md).
 2. The Windows installer is not code-signed and the Mac app is not notarized.
-3. **Damaged settings file.** In the packages listed above (commit `402965b`), and in 1.3.0, Syllorbit stops while starting and shows no window if `settings.json` cannot be read or holds a value the app does not know. Way out there: rename `%APPDATA%\Syllorbit\settings.json` and start again. This is repaired in the source and needs a rebuild: the app starts, keeps every valid setting, puts an exact copy of the old file beside it, and says so. The repair is tested with automated tests, not yet in a started app.
