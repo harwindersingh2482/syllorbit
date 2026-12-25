@@ -41,8 +41,20 @@ jobs:
           python-version: '3.11'
       - name: Assembler for the audio decoder
         run: command -v nasm >/dev/null || brew install nasm
+      # The decoder takes most of the build time. A finished one is used again only
+      # while everything that decides how it is built is unchanged.
+      - id: decoder
+        uses: actions/cache/restore@v4
+        with:
+          path: macos/.decoder-build/wheel
+          key: decoder-${{ matrix.arch }}-${{ hashFiles('scripts/decoder/**', 'macos/scripts/build-mac-worker.sh') }}
       - name: Build the app and the DMG
         run: bash scripts/build-mac.sh
+      - if: steps.decoder.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: macos/.decoder-build/wheel
+          key: ${{ steps.decoder.outputs.cache-primary-key }}
       - name: Updater tests
         run: |
           node --test tests/updater.node.cjs
