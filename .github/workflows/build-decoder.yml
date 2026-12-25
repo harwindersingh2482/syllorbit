@@ -1,0 +1,57 @@
+name: Build audio decoder
+
+# Builds the speech worker's audio decoder (FFmpeg and PyAV) from the official
+# sources, without the GPL video encoders found in PyAV's own packages.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/decoder/**'
+      - '.github/workflows/build-decoder.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  decoder:
+    name: Decoder (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: win-x64, runner: windows-2022 }
+          - { name: mac-arm64, runner: macos-15 }
+          - { name: mac-x64, runner: macos-15-intel }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compiler (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make diffutils mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-pkgconf
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash scripts/decoder/build-ffmpeg.sh "$PWD/.decoder-build/ffmpeg-out"
+      - name: FFmpeg (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          command -v nasm >/dev/null || brew install nasm
+          command -v pkg-config >/dev/null || brew install pkgconf
+          bash scripts/decoder/build-ffmpeg.sh "$PWD/.decoder-build/ffmpeg-out"
+      - name: PyAV
+        shell: bash
+        run: bash scripts/decoder/build-pyav.sh .decoder-build/ffmpeg-out decoder-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: decoder-${{ matrix.name }}
+          path: decoder-out
+          if-no-files-found: error

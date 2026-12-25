@@ -3,6 +3,8 @@
 // Node child process in tests). The model is downloaded once into the app's
 // data folder and then works offline.
 
+const { espeak, useOwnVoiceParts } = require('./voice-parts.cjs');
+
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 const port = process.parentPort || null;
 const post = message => { if (port) port.postMessage(message); else if (process.send) process.send(message); };
@@ -15,6 +17,7 @@ function load(cacheDir) {
   if (tts) return Promise.resolve(tts);
   if (!loading) {
     loading = (async () => {
+      useOwnVoiceParts();
       const { env } = require('@huggingface/transformers');
       const { KokoroTTS } = require('kokoro-js');
       env.cacheDir = cacheDir;
@@ -39,17 +42,16 @@ function load(cacheDir) {
 // eSpeak NG phonemizer turns the text into sounds and the model speaks them
 // with one of its Hindi voices.
 const INDIC_VOICES = new Set(['hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi']);
-let espeak = null;
 async function sounds(text, language) {
-  if (!espeak) { const start = (await import('@echogarden/espeak-ng-emscripten')).default; const module = await start(); espeak = new module.eSpeakNGWorker(); }
-  espeak.set_voice(language === 'pa' ? 'pa' : 'hi');
+  const engine = await espeak();
+  engine.set_voice(language === 'pa' ? 'pa' : 'hi');
   const parts = [];
   // Keep pauses: each clause is converted on its own and the punctuation put back.
   for (const piece of String(text).split(/([,;:，、]+|[.!?।॥…]+)/)) {
     if (!piece.trim()) continue;
     if (/^[,;:，、]+$/.test(piece)) { parts.push(','); continue; }
     if (/^[.!?।॥…]+$/.test(piece)) { parts.push(/\?/.test(piece) ? '?' : /!/.test(piece) ? '!' : '.'); continue; }
-    const result = espeak.synthesize_ipa(piece);
+    const result = engine.synthesize_ipa(piece);
     const ipa = String((result && result.ipa) || '').replace(/\([a-z-]+\)/g, '').replace(/[_+]/g, '').replace(/\s+/g, ' ').trim();
     if (ipa) parts.push(' ' + ipa);
   }

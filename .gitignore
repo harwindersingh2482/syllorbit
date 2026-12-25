@@ -38,3 +38,4 @@ benchmarks/raw/
 
 # Voice test set: your own recordings, kept on this computer only
 benchmarks/voice/
+.decoder-build/

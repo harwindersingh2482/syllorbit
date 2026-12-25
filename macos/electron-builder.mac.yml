@@ -12,11 +12,13 @@ files:
   # The voice runtime ships binaries for every system; keep only the Mac ones.
   - '!node_modules/onnxruntime-node/bin/napi-v3/win32/**'
   - '!node_modules/onnxruntime-node/bin/napi-v3/linux/**'
+  # Replaced by electron/voice-parts.cjs, which explains why.
+  - '!node_modules/phonemizer/**'
+  - '!node_modules/sharp/**'
+  - '!node_modules/@img/**'
 # Native voice libraries must sit on disk, not inside the archive.
 asarUnpack:
   - node_modules/onnxruntime-node/**
-  - node_modules/sharp/**
-  - node_modules/@img/**
   # The Hindi and Punjabi pronunciation data is read from disk.
   - node_modules/@echogarden/espeak-ng-emscripten/**
 extraResources:
