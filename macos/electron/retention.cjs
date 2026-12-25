@@ -2,7 +2,7 @@
 // choose a retention period in Settings › Privacy and Security.
 const path = require('node:path');
 
-const AUDIO = new Set(['.webm', '.ogg', '.wav', '.mp3', '.m4a', '.flac']);
+const AUDIO = new Set(['.webm', '.ogg', '.wav', '.mp3', '.m4a', '.flac', '.mp4', '.mov', '.mkv']);
 
 // Deletes dictation audio older than the cut-off. Files listed in `keep`
 // (meeting recordings that notes still point to) are never touched.

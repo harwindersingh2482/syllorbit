@@ -1,6 +1,6 @@
 // Typed view of the Syllorbit additions to the preload bridge. Every method is
 // optional so older preload builds and test doubles keep working.
-export type OnboardingStep = 'welcome' | 'data' | 'microphone' | 'processing' | 'provider' | 'model' | 'shortcut' | 'preferences' | 'try' | 'done';
+export type OnboardingStep = 'welcome' | 'data' | 'microphone' | 'model' | 'try' | 'done';
 export type OnboardingAnswers = Partial<{ dataChoice: string; microphoneId: string; microphoneLabel: string; processingMode: string; providerId: string; model: string; language: string; shortcut: string; shortcutMode: string; testPassed: boolean; importSummary: string }>;
 export type OnboardingState = { status: 'pending' | 'in-progress' | 'complete'; step: OnboardingStep; answers: OnboardingAnswers; required: boolean; showAnnouncement: boolean; existingUser: boolean; rerun: boolean; skipped: boolean };
 export type AppInfo = { name: string; attribution: string; publisher: string; website: string; tagline: string; version: string; platform: string; migration: { status: string; from: string; keptOriginalAt: string } };

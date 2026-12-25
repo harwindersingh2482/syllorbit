@@ -382,6 +382,7 @@ internal static class KeyboardHook
     {
         if (args != null && args.Length == 1 && args[0] == "--paste") return SendPasteShortcut();
         if (args != null && args.Length == 1 && args[0] == "--copy") return SendCopyShortcut();
+        if (args != null && args.Length == 1 && args[0] == "--keep-clipboard") return ClipboardKeeper.Run();
         if (args != null && args.Length == 1 && args[0] == "--foreground") return WriteForegroundApplication();
         if (args != null && args.Length == 1 && args[0] == "--field") return FocusedContext.WriteField();
         if (args != null && args.Length == 1 && args[0] == "--context") return FocusedContext.Write();

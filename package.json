@@ -1,6 +1,6 @@
 {
   "name": "harvionyx-flow",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Syllorbit by Harvionyx. Free, local-first voice dictation.",
   "productName": "Syllorbit",
@@ -18,7 +18,7 @@
     "build:keyboard-hook": "powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/build-keyboard-hook.ps1",
     "desktop": "npm run build:keyboard-hook && electron .",
     "desktop:dev": "npm run build:keyboard-hook && concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
-    "test:e2e": "npm run build:keyboard-hook && node tests/electron-cdp.e2e.cjs"
+    "test:e2e": "npm run build:keyboard-hook && node tests/screens.e2e.cjs && node tests/meeting-capture.e2e.cjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",

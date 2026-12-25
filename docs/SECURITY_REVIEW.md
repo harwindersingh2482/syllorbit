@@ -1,5 +1,7 @@
 # Security review: Syllorbit 1.0.0
 
+> Changes in 1.4.0 (local-only switch, sharing, clipboard, speech model checks) are covered in [release-1.4.md](release-1.4.md).
+
 Scope: the changes made for the rebrand, setup wizard, migration, import, backup and retention work. Method: reading the code and running the automated tests. This is not an external penetration test.
 
 ## Findings

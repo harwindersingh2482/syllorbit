@@ -7,7 +7,7 @@ try:
 except ImportError:  # pragma: no cover - older faster-whisper
     WHISPER_LANGUAGES = ("en", "es", "fr", "de", "hi", "ja", "zh", "pt", "it", "nl", "ko", "pa", "ur")
 import gc
-from model_catalog import MODEL_SPECS, supported_models, is_model_cached
+from model_catalog import MODEL_SPECS, install_model, is_model_cached, supported_models
 
 
 # Whisper copies the style of the text it is prompted with. A short, well
@@ -281,6 +281,19 @@ def serve(stdin=None, stdout=None, transcribe_fn=None):
         stdout.flush()
 
 
+def _fetch_model(repo, revision):
+    from faster_whisper.utils import download_model
+    return download_model(repo, revision=revision, cache_dir=str(model_root()), local_files_only=False)
+
+
+def _try_model(folder):
+    # One second of a quiet tone is enough to run every part of the model.
+    import numpy
+    tone = (0.01 * numpy.sin(numpy.arange(SAMPLE_RATE) * 0.17)).astype("float32")
+    segments, _ = WhisperModel(folder, device="cpu", compute_type="int8", local_files_only=True).transcribe(tone, language="en", beam_size=1)
+    list(segments)
+
+
 def model_root():
     return Path(os.environ.get("HARVIONYX_MODEL_DIR", Path.home() / ".cache" / "harvionyx-flow" / "models"))
 
@@ -298,7 +311,7 @@ def main():
         if is_model_cached(model_root(), model_name):
             print(json.dumps({"downloaded": True, "alreadyPresent": True, "model": model_name})); return
         emit_progress(f"Downloading {model_name} model files. This may take several minutes.")
-        WhisperModel(model_name, device="cpu", compute_type="int8", download_root=str(model_root()), local_files_only=False)
+        install_model(model_root(), model_name, _fetch_model, _try_model, emit_progress)
         if not is_model_cached(model_root(), model_name):
             raise RuntimeError("Model download finished but the required model files are incomplete")
         print(json.dumps({"downloaded": True, "alreadyPresent": False, "model": model_name})); return

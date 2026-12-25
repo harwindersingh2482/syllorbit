@@ -39,7 +39,7 @@ describe('first-time setup state', () => {
 
   it('records completion and never asks again', async () => {
     const store = make();
-    await store.update({ step: 'shortcut' });
+    await store.update({ step: 'try' });
     const done = await store.complete();
     expect(done).toMatchObject({ status: 'complete', required: false, completedAt: '2026-12-09T10:00:00.000Z' });
     expect(await make().get()).toMatchObject({ status: 'complete', required: false });

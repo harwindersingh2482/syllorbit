@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
-import { labelSpeakers, parseTranscriptLine, pickLiveModel, stampOf, audioMimeFor } from '../src/ui/meeting-tools';
-import { formatMeetingTranscript } from '../src/ui/MeetingNotesPage';
+import { pickLiveModel, stampOf, audioMimeFor } from '../src/ui/meeting-tools';
 
 const require = createRequire(import.meta.url);
 const { detectMeeting, createMeetingDetector } = require('../electron/meeting-detect.cjs');
-const { parseActionJSON, rankNotes, createMeetingNotesAI } = require('../electron/meeting-notes-ai.cjs');
+const { createMeetingNotesAI } = require('../electron/meeting-notes-ai.cjs');
+const { parseClaims } = require('../electron/meeting-evidence.cjs');
 const { createMeetingNotesStore } = require('../electron/meeting-notes-store.cjs');
 const { importRecordingFile, detectAudioExtension } = require('../electron/import-audio.cjs');
 
@@ -49,23 +49,28 @@ describe('meeting detection', () => {
 });
 
 describe('meeting AI helpers', () => {
-  it('reads action items from a JSON reply and rejects junk', () => {
-    expect(parseActionJSON('Here you go:\n[{"task":"Send deck","owner":"Maya","due":"Friday"},{"task":""},{"owner":"x"}]')).toEqual([{ text: 'Send deck', owner: 'Maya', due: 'Friday' }]);
-    expect(() => parseActionJSON('no list here')).toThrow(/task list/);
-    expect(() => parseActionJSON('[not json]')).toThrow(/could not be read/);
+  it('reads structured notes from a reply and rejects junk', () => {
+    expect(parseClaims('Here you go:\n[{"task":"Send deck","owner":"Maya"}]').items).toHaveLength(1);
+    expect(parseClaims('```json\n{"recording":"media","items":[]}\n```')).toEqual({ recording: 'media', items: [] });
+    expect(() => parseClaims('no list here')).toThrow(/structured notes/);
+    expect(() => parseClaims('[not json]')).toThrow(/could not be read/);
   });
 
-  it('ranks the most related meetings first', () => {
+  it('answers from the most related meeting and from none when nothing matches', async () => {
     const notes = [{ id: 'a', title: 'Hiring', transcript: 'interview loop', summary: '', thoughts: '' }, { id: 'b', title: 'Pricing review', transcript: 'pricing tiers and pricing pages', summary: '', thoughts: '' }, { id: 'c', title: 'Other', transcript: 'nothing', summary: '', thoughts: '' }];
-    expect(rankNotes(notes, 'What did we decide about pricing?', 2).map((n: { id: string }) => n.id)).toEqual(['b']);
-    expect(rankNotes(notes, 'zzz', 2)).toHaveLength(2);
+    const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: 'Tiers.' } }] }) }));
+    const ai = createMeetingNotesAI({ providers: { list: async () => [{ id: 'p1', name: 'Test', baseUrl: 'https://api.test/v1', model: 'm' }], getSecret: async () => 'k' }, fetcher });
+    expect((await ai.askAll('p1', notes, 'What did we decide about pricing?')).sources.map((source: { id: string }) => source.id)).toEqual(['b']);
+    fetcher.mockClear();
+    expect(await ai.askAll('p1', notes, 'zzz')).toMatchObject({ noEvidence: true, sources: [] });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('extracts tasks, drafts a follow-up and answers across meetings with sources', async () => {
     const providers = { list: vi.fn(async () => [{ id: 'p1', name: 'Test', baseUrl: 'https://api.test/v1', model: 'm' }]), getSecret: vi.fn(async () => 'k') };
     const reply = (content: string) => vi.fn(async () => ({ ok: true, json: async () => ({ choices: [{ finish_reason: 'stop', message: { content } }] }) }));
     const note = { id: 'n1', title: 'Launch', transcript: '[00:05] Maya will send the deck Friday.', thoughts: '', summary: 'Launch prep.', createdAt: '2026-11-01T00:00:00Z' };
-    expect((await createMeetingNotesAI({ providers, fetcher: reply('[{"task":"Send deck","owner":"Maya","due":"Friday"}]') }).actions('p1', note)).actions).toHaveLength(1);
+    expect((await createMeetingNotesAI({ providers, fetcher: reply('[{"task":"Send deck","owner":"Maya","due":"Friday"}]') }).claims('p1', note)).actions).toMatchObject([{ text: 'Send deck', owner: 'Maya', due: 'Friday', segmentIds: ['l1'] }]);
     expect((await createMeetingNotesAI({ providers, fetcher: reply('Subject: Thanks\n\nHi all') }).followUp('p1', note)).text).toMatch(/^Subject:/);
     const all = await createMeetingNotesAI({ providers, fetcher: reply('Maya sends the deck (Launch).') }).askAll('p1', [note], 'Who sends the deck?');
     expect(all.text).toContain('Maya'); expect(all.sources[0]).toMatchObject({ id: 'n1', title: 'Launch' });
@@ -89,19 +94,10 @@ describe('meeting store new fields', () => {
 });
 
 describe('meeting UI helpers', () => {
-  it('labels speakers from mic and PC loudness', () => {
-    const timeline = [{ t: 0, mic: 0.5, pc: 0 }, { t: 1, mic: 0.5, pc: 0 }, { t: 5, mic: 0, pc: 0.6 }, { t: 6, mic: 0, pc: 0.6 }, { t: 9, mic: 0.01, pc: 0.01 }];
-    const out = labelSpeakers([{ start: 0, end: 1.5, text: 'Hi' }, { start: 5, end: 6.5, text: 'Hello' }, { start: 9, end: 9.5, text: 'mm' }], timeline);
-    expect(out.map(s => s.speaker)).toEqual(['You', 'Others', 'Others']);
-    expect(labelSpeakers([{ start: 0, end: 1, text: 'x' }], [{ t: 0, mic: 0.5, pc: 0 }])[0].speaker).toBeUndefined();
-  });
-
-  it('starts a new transcript line when the speaker changes', () => {
-    const text = formatMeetingTranscript({ text: '', language: 'en', languageProbability: 1, segments: [{ start: 0, end: 1, text: 'Hi.', speaker: 'You' }, { start: 2, end: 3, text: 'Hello.', speaker: 'Others' }] });
-    expect(text).toBe('[00:00] You: Hi.\n[00:02] Others: Hello.');
-    expect(parseTranscriptLine('[01:05] Others: Hello.')).toEqual({ seconds: 65, stamp: '01:05', speaker: 'Others', text: 'Hello.' });
-    expect(parseTranscriptLine('[1:00:00] plain')).toMatchObject({ seconds: 3600, speaker: '' });
-    expect(parseTranscriptLine('no stamp').seconds).toBeNull();
+  it('names the input that was heard, never a person, and does not guess', () => {
+    const { sourceSteps, sourceOf } = require('../electron/meeting-model.cjs');
+    const steps = sourceSteps([[0, 0.5, 0], [1, 0.5, 0], [5, 0, 0.6], [6, 0, 0.6], [8, 0.01, 0.01], [12, 0.4, 0.4], [14, 0, 0]]);
+    expect([[0, 1.5], [5, 6.5], [9, 9.5], [12, 13], [20, 21]].map(([from, to]) => sourceOf(steps, from, to))).toEqual(['Microphone', 'Computer', 'Unknown', 'Overlap', 'Unknown']);
   });
 
   it('picks a fast live model and maps playback types', () => {

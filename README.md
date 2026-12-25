@@ -10,7 +10,7 @@ by Harvionyx · *Your voice, in motion.* · pronounced “Sil-or-bit”
 
 Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whisper), so your voice never has to leave it.
 
-[**⬇ Download for Windows**](https://github.com/harwindersingh2482/syllorbit/releases/latest) · [**⬇ Download for macOS**](https://github.com/harwindersingh2482/syllorbit/releases/tag/mac-v1.0.2) · [Features](#features) · [Build from source](#build-from-source)
+[**⬇ Download for Windows**](https://github.com/harwindersingh2482/syllorbit/releases/latest) · [**⬇ Download for macOS**](https://github.com/harwindersingh2482/syllorbit/releases/latest) · [Features](#features) · [Build from source](#build-from-source)
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
 ![macOS](https://img.shields.io/badge/macOS-12%2B-555555?logo=apple)
@@ -23,7 +23,7 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 
 ---
 
-> **On a Mac?** Get the DMG from the [macOS release](https://github.com/harwindersingh2482/syllorbit/releases/tag/mac-v1.0.2) (Apple Silicon or Intel) and follow the [Mac setup guide](macos/MAC-SETUP-GUIDE.md). The Mac version lives in the [`macos`](macos) folder.
+> **On a Mac?** Get the DMG from the [macOS release](https://github.com/harwindersingh2482/syllorbit/releases/latest) (Apple Silicon or Intel) and follow the [Mac setup guide](macos/MAC-SETUP-GUIDE.md). The Mac version lives in the [`macos`](macos) folder.
 
 ## Why Syllorbit
 
@@ -40,7 +40,7 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 |---|---|
 | 🎙️ **Hold to talk** | Hold Caps Lock (or a shortcut or mouse button you set), speak, release. Text is typed into the focused app. |
 | ✍️ **Clean text** | Removes filler words, adds punctuation and formatting. Say "meet at 2, actually 3" and only "meet at 3" is kept. |
-| 📚 **Learns your words** | A personal dictionary, plus spellings learned when you correct a word. Names on screen help with spelling, and password fields are never read. |
+| 📚 **Learns your words** | A personal dictionary, plus spellings learned when you correct a word. Names on screen help with spelling, never leave your PC as part of a speech request, and password fields are never read. |
 | ⚡ **Shortcuts in any app** | Transform selected text (Alt+Shift+T), undo the AI edit (Alt+Shift+X), paste the last transcript (Alt+Shift+Z), scratchpad (Alt+Shift+N). |
 | 😀 **Spoken emoji and snippets** | Say "smiley face" for 😊, or a short phrase that expands into a saved block of text. |
 | 🧠 **Choose your model** | Tiny, base, small, medium, distil-large-v3 or large-v3-turbo. Trade speed for accuracy. |
@@ -64,7 +64,9 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 ### Meeting notes
 | | |
 |---|---|
-| 🔴 **Record anything** | Your microphone plus any sound playing on the PC: meetings, podcasts, videos, lectures. Video is never saved. |
+| 🔴 **Record anything** | Your microphone and, when you choose it, the sound playing on the PC: meetings, podcasts, videos, lectures. Video is never saved. |
+| 🛟 **Survives a crash** | Audio is saved every few seconds while you record. After a crash, Syllorbit offers to recover the recording. |
+| 🧾 **Notes you can check** | Decisions, tasks and open questions link to the sentence they came from and play it. What the transcript does not support is left out. |
 | 📝 **Live transcript** | See a rough transcript while you record. The full, accurate one replaces it when you stop. |
 | 🗣️ **You / Others** | Lines are labelled by who spoke: your mic or the other side of the call. |
 | ✨ **Smart notes** | Jot rough points while you listen; the AI expands them with details from the transcript. |
@@ -72,11 +74,11 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 | ✅ **Tasks and follow-up** | An action-item checklist (task, owner, due date) and a one-click follow-up email draft. |
 | ⭐ **Mark moments** | Press Alt+Shift+M during a call to bookmark what just happened. |
 | ▶️ **Click to replay** | Click any timestamp to hear that moment again. |
-| 🔎 **Ask all meetings** | "What did we decide about pricing?" The answer says which meeting it came from. |
+| 🔎 **Ask all meetings** | "What did we decide about pricing?" The answer links to the moments it came from. If nothing matches, nothing is sent to an AI. |
 | 📂 **Import files** | Transcribe an existing audio or video file (mp3, wav, m4a, webm, mp4, mov, mkv). |
 | 🌍 **Translate** | Translate the notes into 19 languages. |
 | 🔔 **Meeting detection** | Get a "Take notes?" prompt when a Zoom, Teams, Google Meet or Webex call starts. |
-| 🔒 **Privacy controls** | Delete the audio once the notes are ready, automatically or per note. Export any note as Markdown. |
+| 🔒 **Privacy controls** | Choose when meeting audio is deleted. **Share summary** leaves out your own notes and the transcript unless you tick them; **Full archive** keeps everything. |
 
 ## Privacy
 
@@ -87,6 +89,7 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 | AI features (smart notes, tasks, rewrite, questions) | With Ollama they stay on your PC. With a cloud provider they are sent **only** to the provider *you* add, and only when that feature runs. |
 | Update check | A plain request to this project's GitHub releases. Nothing about you is sent, and you can switch it off. |
 | API keys | Encrypted with Windows' own data protection. |
+| **Keep everything local** | One switch in Settings that stops every online speech and AI service. Nothing falls back to an online service when a local step fails. |
 | Meeting detection | Reads only the active window's app name and title, on your PC. |
 
 Please ask everyone for permission before you record a conversation.

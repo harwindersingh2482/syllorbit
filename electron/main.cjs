@@ -5,9 +5,13 @@ const {createRecordingIndicator}=require('./recording-indicator.cjs');
 const {resolveRecordingIndicatorPath}=require('./recording-indicator-path.cjs');
 const {createHistoryStore}=require('./history-store.cjs');
 const {createMeetingNotesStore}=require('./meeting-notes-store.cjs');
-const {createMeetingNotesAI,SUMMARY_GUIDANCE}=require('./meeting-notes-ai.cjs');
+const {createMeetingNotesAI}=require('./meeting-notes-ai.cjs');
+const {createMeetingJournal}=require('./meeting-journal.cjs');
+const {createMeetingService}=require('./meeting-service.cjs');
+const {registerMeetingIpc,viewNote}=require('./meeting-ipc.cjs');
+const {createLook,createWritingTarget}=require('./writing-target.cjs');
 const {createClearRecordingsOperation}=require('./clear-recordings.cjs');
-const {saveImportedRecording,importRecordingFile,IMPORT_EXTENSIONS}=require('./import-audio.cjs');const {createMeetingDetector}=require('./meeting-detect.cjs');const {buildBarMenu,cleanMicrophones}=require('./bar-menu.cjs');
+const {saveImportedRecording}=require('./import-audio.cjs');const {createMeetingDetector}=require('./meeting-detect.cjs');const {buildBarMenu,cleanMicrophones}=require('./bar-menu.cjs');
 const {createSettingsStore}=require('./settings-store.cjs');
 const {createProviderVault,describeProviderFailure}=require('./provider-vault.cjs');
 const {createGpuPack}=require('./gpu-pack.cjs');
@@ -126,12 +130,32 @@ async function insertAtTarget(value,target,expectedSelection=''){
     }
   });
 }
+// Dictation goes back to the field where it started, or stays a draft.
+const writingDestination=createLook({
+  ownWindow:()=>{const own=BrowserWindow.getFocusedWindow();return own&&!own.isDestroyed()&&!recordingIndicator.acceptsSender(own.webContents)?own:null},
+  frontProcess:async()=>(await frontWindow())?.process.toLocaleLowerCase(),ownProcess:ownProcessName(),elsewhere:focusedDestination
+});
+const writingTarget=createWritingTarget({
+  look:writingDestination,insert:(text,check)=>textInserter.insert(text,check),
+  onDraft:draft=>{
+    recordDiagnostic('dictation.draft-kept','info',{reason:draft.reason});
+    if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('dictation:draft',{waiting:true});
+    const copy=()=>{const saved=writingTarget.draft();if(saved)require('electron').clipboard.writeText(saved.text)};
+    const paste=()=>{void writingTarget.pasteDraft().then(result=>{if(result.inserted)announceDraft()}).catch(()=>undefined)};
+    showOnBar({title:draft.title,body:draft.body,timeoutMs:60000,...(draft.reason==='elevated'?{accept:'Copy',onClick:copy}:{accept:'Paste here',onClick:paste,other:'Copy',onOther:copy}),
+      // Closing the card with the X throws the draft away; a card that merely timed out keeps it on Home.
+      onDismiss:reason=>{if(reason==='dismissed'){writingTarget.clearDraft();announceDraft()}}});
+  }
+});
+function announceDraft(){if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('dictation:draft',{waiting:Boolean(writingTarget.draft())})}
 let browserBridge=null,browserPairing=null;
 const browserExtensionFolder=()=>app.isPackaged?path.join(process.resourcesPath,'browser-extension'):path.join(__dirname,'..','browser-extension');
 const browserBridgeInfo=async()=>({code:await browserPairing.get(),folder:browserExtensionFolder(),...browserBridge.status()});
 const {createPcActions}=require('./pc-actions.cjs');
 const {createModelDownloader}=require('./model-downloader.cjs');
-const {createTextInserter}=require('./text-inserter.cjs');
+const {createClipboardKeeper,createTextInserter}=require('./text-inserter.cjs');
+const {createLocalGuard}=require('./local-only.cjs');
+const passageIndex=require('./passage-index.cjs').createPassageIndex();
 const {createDiagnosticsLog}=require('./diagnostics-log.cjs');
 const {resolveTranscriptionRuntime}=require('./transcription-runtime.cjs');
 const {createTranscriptionWorker}=require('./transcription-worker.cjs');
@@ -143,7 +167,6 @@ const {createDictationPipeline}=require('./dictation-pipeline.cjs');const{saniti
 const {LOCAL_MODELS}=require('./local-models.cjs');
 const {createCloudTranscriber}=require('./cloud-transcription.cjs');
 const {isSelectionCopyUnsafe,copiesLineWithoutSelection,classifyApplication,normaliseAppStyles}=require('./app-context.cjs');
-const {buildMeetingMarkdown,safeFileName}=require('./meeting-notes-export.cjs');
 const {BRAND}=require('./brand.cjs');
 const {migrateUserData,hasAppData}=require('./data-migration.cjs');
 const {createOnboardingState}=require('./onboarding-state.cjs');
@@ -199,9 +222,11 @@ harvionyx.com`})},{type:'separator'},{role:'quit'}]},{label:'Edit',submenu:[{rol
 const hookPath=app.isPackaged?path.join(process.resourcesPath,'HarvionyxKeyboardHook.exe'):path.join(__dirname,'../native/HarvionyxKeyboardHook.exe');
 function sendPasteInput(){return new Promise((resolve,reject)=>{const child=spawn(hookPath,['--paste'],{windowsHide:true,stdio:'ignore'});child.once('error',reject);child.once('close',code=>code===0?resolve():reject(new Error(`Windows could not send the paste shortcut (exit ${code})`)))})}
 function runHelper(args,timeoutMs=4000){return new Promise((resolve,reject)=>{let out='';const child=spawn(hookPath,args,{windowsHide:true,stdio:['ignore','pipe','ignore']});const timer=setTimeout(()=>{child.kill();reject(new Error('Keyboard helper timed out'))},timeoutMs);child.stdout.on('data',d=>{if(out.length<8192)out+=d});child.once('error',error=>{clearTimeout(timer);reject(error)});child.once('close',code=>{clearTimeout(timer);code===0?resolve(out):reject(new Error(`Keyboard helper exited ${code}`))})})}
-async function getForegroundApp(){if(process.platform!=='win32'||!fsSync.existsSync(hookPath))return null;try{const parsed=JSON.parse((await runHelper(['--foreground'],2000)).trim());if(!parsed||typeof parsed.process!=='string')return null;const own=path.basename(process.execPath,path.extname(process.execPath)).toLocaleLowerCase();if(parsed.process.toLocaleLowerCase()===own)return null;return{windowId:parsed.windowId,process:parsed.process.slice(0,80),title:typeof parsed.title==='string'?parsed.title.slice(0,200):''}}catch{return null}}
-const textInserter=createTextInserter({clipboard:require('electron').clipboard,sendPaste:sendPasteInput,sendCopy:()=>runHelper(['--copy'],3000)});
-const emitShortcutEvent=event=>{if(event.type==='error')recordDiagnostic('shortcut.failed','error',{code:'shortcut-runtime-failure'});else if(event.type==='down'||event.type==='up')recordDiagnostic('shortcut.event','info',{reason:event.reason||event.type});for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('shortcut:event',event)};
+function ownProcessName(){return path.basename(process.execPath,path.extname(process.execPath)).toLocaleLowerCase()}
+async function frontWindow(){if(process.platform!=='win32'||!fsSync.existsSync(hookPath))return null;try{const parsed=JSON.parse((await runHelper(['--foreground'],2000)).trim());return parsed&&typeof parsed.process==='string'?parsed:null}catch{return null}}
+async function getForegroundApp(){try{const parsed=await frontWindow();if(!parsed||parsed.process.toLocaleLowerCase()===ownProcessName())return null;return{windowId:parsed.windowId,process:parsed.process.slice(0,80),title:typeof parsed.title==='string'?parsed.title.slice(0,200):''}}catch{return null}}
+const textInserter=createTextInserter({clipboard:require('electron').clipboard,sendPaste:sendPasteInput,sendCopy:()=>runHelper(['--copy'],3000),keepClipboard:createClipboardKeeper({spawn,helperPath:hookPath})});
+const emitShortcutEvent=event=>{if((event.type==='down'||event.type==='toggle')&&!['recording','processing'].includes(recordingIndicator.getMode()))void writingTarget.begin();if(event.type==='error')recordDiagnostic('shortcut.failed','error',{code:'shortcut-runtime-failure'});else if(event.type==='down'||event.type==='up')recordDiagnostic('shortcut.event','info',{reason:event.reason||event.type});for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('shortcut:event',event)};
 const shortcutController=createShortcutController({globalShortcut,spawn,helperPath:hookPath,emit:emitShortcutEvent});
 let settingsStore=null;
 const overlayPath=resolveRecordingIndicatorPath(__dirname);
@@ -224,7 +249,7 @@ let providerVault=null;
 let meetingNotesAI=null;
 let meetingCaptureAllowed=false;
 let indicatorMuteOverride=null;
-ipcMain.handle('recording:save',async(_e,{bytes,mimeType})=>{if(!Buffer.isBuffer(bytes)&&!(bytes instanceof Uint8Array))throw new Error('Invalid recording payload');const data=Buffer.from(bytes);if(!data.length)throw new Error('Recording is empty');let ext;if(mimeType?.includes('webm')&&data.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))ext='webm';else if(mimeType?.includes('ogg')&&data.subarray(0,4).toString()==='OggS')ext='ogg';else throw new Error('Recording format validation failed');const dir=path.join(app.getPath('userData'),'recordings');await fs.mkdir(dir,{recursive:true});const name=`recording-${new Date().toISOString().replace(/[:.]/g,'-')}.${ext}`,filePath=path.join(dir,name);await fs.writeFile(filePath,data,{flag:'wx'});freshRecordings.add(filePath);if(freshRecordings.size>200)freshRecordings.delete(freshRecordings.values().next().value);return{saved:true,path:filePath,bytes:data.length};});
+ipcMain.handle('recording:save',async(_e,{bytes,mimeType,live,keep})=>{if(!Buffer.isBuffer(bytes)&&!(bytes instanceof Uint8Array))throw new Error('Invalid recording payload');const data=Buffer.from(bytes);if(!data.length)throw new Error('Recording is empty');let ext;if(mimeType?.includes('webm')&&data.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))ext='webm';else if(mimeType?.includes('ogg')&&data.subarray(0,4).toString()==='OggS')ext='ogg';else throw new Error('Recording format validation failed');const dir=path.join(app.getPath('userData'),'recordings');await fs.mkdir(dir,{recursive:true});const name=`${live===true?'live':'recording'}-${new Date().toISOString().replace(/[:.]/g,'-')}.${ext}`,filePath=path.join(dir,name);await fs.writeFile(filePath,data,{flag:'wx'});/* Audio saved on purpose is not cleaned up after a transcription. */if(keep!==true)freshRecordings.add(filePath);if(freshRecordings.size>200)freshRecordings.delete(freshRecordings.values().next().value);return{saved:true,path:filePath,bytes:data.length};});
 ipcMain.handle('recording:import',async(_event,{fileName,bytes})=>{if(typeof fileName!=='string'||(!Buffer.isBuffer(bytes)&&!(bytes instanceof Uint8Array)))throw new Error('Invalid audio import');return saveImportedRecording({recordingsDir:path.join(app.getPath('userData'),'recordings'),fileName,bytes,io:fs})});
 ipcMain.handle('microphone:permission',async()=>{const status=readMicrophonePermissionStatus(systemPreferences);recordDiagnostic('microphone.permission','info',{permission:status});return{status}});
 ipcMain.handle('settings:get',async()=>settingsStore.get());
@@ -232,30 +257,44 @@ ipcMain.handle('settings:update',async(_event,patch)=>{const current=await setti
 ipcMain.handle('shortcut:get',async()=>({shortcut:activeShortcut}));
 ipcMain.handle('shortcut:set',async(_event,{shortcut,mode='toggle'})=>{if(typeof shortcut!=='string'||shortcut.length>80||!/^[A-Za-z0-9+]+$/.test(shortcut)||!['hold','toggle'].includes(mode)||(shortcut==='CapsLock'&&mode==='toggle'))throw new Error('Unsupported shortcut');const current=await settingsStore.get(),next=await settingsStore.update({shortcut,shortcutMode:mode,dictationShortcutKey:shortcut});try{shortcutController.start(next.shortcut,next.shortcutMode);activeShortcut=next.shortcut;return{shortcut:activeShortcut,mode:next.shortcutMode}}catch(error){await settingsStore.update({shortcut:current.shortcut,shortcutMode:current.shortcutMode});try{shortcutController.start(current.shortcut,current.shortcutMode);activeShortcut=current.shortcut}catch(restoreError){emitShortcutEvent({type:'error',message:`Previous shortcut could not be restored: ${restoreError.message}`})}throw error}});
 ipcMain.handle('recording:indicator-variant',async(event,variant)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Invalid recording indicator sender');if(variant!=='dictation'&&variant!=='command')throw new Error('Invalid recording indicator variant');return{variant:recordingIndicator.setVariant(variant)}});
-ipcMain.handle('recording:indicator-state',async(event,input)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Invalid recording indicator sender');const state=typeof input==='string'?input:input?.state;const requestedMute=typeof input==='object'&&input!==null?input.muteSystemAudio:undefined;if(!['hidden','resting','recording','processing'].includes(state)||(requestedMute!==undefined&&typeof requestedMute!=='boolean'))throw new Error('Invalid recording indicator state');indicatorMuteOverride=requestedMute??null;const nextState=recordingIndicator.setMode(state);if(nextState==='recording')ringAlert.quiet();if(speech){if(nextState==='recording'){followUp.cancel();if(speech.pause())speechAutoPaused=true}else if(nextState!=='processing'&&speechAutoPaused){speechAutoPaused=false;speech.resume()}}const mute=nextState==='recording'&&(indicatorMuteOverride??appSettings.muteSystemAudioWhileRecording);const available=shortcutController.setOutputMuted(mute);if(mute&&!available)recordDiagnostic('audio.output-mute-unavailable','warn',{code:'native-audio-control-unavailable'});if(nextState!=='recording')indicatorMuteOverride=null;flowFeatures?.onIndicatorState(nextState,recordingIndicator.getVariant());return{state:nextState}});
+ipcMain.handle('recording:indicator-state',async(event,input)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Invalid recording indicator sender');const state=typeof input==='string'?input:input?.state;const requestedMute=typeof input==='object'&&input!==null?input.muteSystemAudio:undefined;if(!['hidden','resting','recording','processing'].includes(state)||(requestedMute!==undefined&&typeof requestedMute!=='boolean'))throw new Error('Invalid recording indicator state');indicatorMuteOverride=requestedMute??null;const nextState=recordingIndicator.setMode(state);if(nextState==='recording'){ringAlert.quiet();if(recordingIndicator.getVariant()!=='command')void writingTarget.begin({keepRecent:true})}if(speech){if(nextState==='recording'){followUp.cancel();if(speech.pause())speechAutoPaused=true}else if(nextState!=='processing'&&speechAutoPaused){speechAutoPaused=false;speech.resume()}}const mute=nextState==='recording'&&(indicatorMuteOverride??appSettings.muteSystemAudioWhileRecording);const available=shortcutController.setOutputMuted(mute);if(mute&&!available)recordDiagnostic('audio.output-mute-unavailable','warn',{code:'native-audio-control-unavailable'});if(nextState!=='recording')indicatorMuteOverride=null;flowFeatures?.onIndicatorState(nextState,recordingIndicator.getVariant());return{state:nextState}});
 ipcMain.handle('recording:indicator-elapsed',async(_event,seconds)=>{if(!Number.isInteger(seconds)||seconds<0||seconds>86400)throw new Error('Invalid recording duration');recordingIndicator.setElapsed(seconds);return{seconds}});
 ipcMain.handle('recording:indicator-level',async(event,level)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof level!=='number'||!Number.isFinite(level)||level<0||level>1)throw new Error('Invalid recording level');recordingIndicator.setLevel(level);return{level}});
 ipcMain.on('recording:indicator-action',(event,action)=>recordingIndicator.handleAction(event.sender,action));
 ipcMain.handle('meeting:display-capture-enable',async(event,enabled)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof enabled!=='boolean')throw new Error('Invalid meeting capture request');meetingCaptureAllowed=enabled;return{enabled:meetingCaptureAllowed}});
 ipcMain.handle('meeting:shortcut-pause',async(event,paused)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof paused!=='boolean')throw new Error('Invalid meeting shortcut state');if(paused===meetingShortcutPaused)return{paused};meetingShortcutPaused=paused;if(paused){shortcutController.stop();recordDiagnostic('shortcut.paused-for-meeting','info',{result:'success'})}else if(!shortcutPaused){const current=await settingsStore.get();shortcutController.start(current.shortcut,current.shortcutMode);activeShortcut=current.shortcut;recordDiagnostic('shortcut.resumed-after-meeting','info',{result:'success'})}return{paused:meetingShortcutPaused}});
-ipcMain.handle('meeting-notes:list',async(event,query='')=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof query!=='string'||query.length>500)throw new Error('Invalid meeting notes search');return meetingNotesStore.list(query)});
-ipcMain.handle('meeting-notes:create',async(event,title)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof title!=='string'||title.length>200)throw new Error('Invalid meeting title');return meetingNotesStore.create(title)});
-ipcMain.handle('meeting-notes:update',async(event,args)=>{if(!mainWindow||event.sender!==mainWindow.webContents||!args||typeof args.id!=='string'||args.id.length>64||!args.patch||typeof args.patch!=='object'||Array.isArray(args.patch))throw new Error('Invalid meeting note update');const patch={...args.patch};if(patch.recordingPath){patch.recordingPath=await resolveRecordingPath(path.join(app.getPath('userData'),'recordings'),patch.recordingPath,fs)}return meetingNotesStore.update(args.id,patch)});
-ipcMain.handle('meeting-notes:delete',async(event,id)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof id!=='string'||id.length>64)throw new Error('Invalid meeting note id');return{deleted:await meetingNotesStore.remove(id)}});
-trackOperation('meeting-notes:summary',async(event,args)=>{if(!mainWindow||event.sender!==mainWindow.webContents||!args||typeof args.id!=='string'||args.id.length>64||typeof args.providerId!=='string'||args.providerId.length>64||!SUMMARY_GUIDANCE[args.summaryType])throw new Error('Invalid meeting summary request');const note=await meetingNotesStore.get(args.id);if(!note)throw new Error('Meeting note was not found');const result=await meetingNotesAI.summarize(args.providerId,note,args.summaryType);return meetingNotesStore.setSummary(args.id,result.text,args.summaryType)});
-trackOperation('meeting-notes:ask',async(event,args)=>{if(!mainWindow||event.sender!==mainWindow.webContents||!args||typeof args.id!=='string'||args.id.length>64||typeof args.providerId!=='string'||args.providerId.length>64||typeof args.question!=='string'||args.question.length>2000)throw new Error('Invalid meeting question');const note=await meetingNotesStore.get(args.id);if(!note)throw new Error('Meeting note was not found');const result=await meetingNotesAI.ask(args.providerId,note,args.question);await meetingNotesStore.appendChat(args.id,{question:args.question,answer:result.text});return result});
-ipcMain.handle('meeting-notes:export',async(event,id)=>{if(!mainWindow||event.sender!==mainWindow.webContents||typeof id!=='string'||id.length>64)throw new Error('Invalid meeting note export');const note=await meetingNotesStore.get(id);if(!note)throw new Error('Meeting note was not found');const choice=await dialog.showSaveDialog(mainWindow,{title:'Export meeting note',defaultPath:path.join(app.getPath('documents'),safeFileName(note.title)),filters:[{name:'Markdown',extensions:['md']},{name:'Text',extensions:['txt']}]});if(choice.canceled||!choice.filePath)return{exported:false};await fs.writeFile(choice.filePath,buildMeetingMarkdown(note),{encoding:'utf8',flag:'w'});recordDiagnostic('meeting.exported','info',{result:'success'});return{exported:true,path:choice.filePath}});
 // --- Meeting notes: action items, follow-up, translation, cross-meeting Q&A,
 // file import, audio deletion, mark-a-moment and meeting detection.
 const ownWindow=event=>Boolean(mainWindow&&!mainWindow.isDestroyed()&&event.sender===mainWindow.webContents);
-const validMeetingArgs=args=>args&&typeof args.id==='string'&&args.id.length<=64&&typeof args.providerId==='string'&&args.providerId.length<=64;
-async function loadMeetingNote(id){const note=await meetingNotesStore.get(id);if(!note)throw new Error('Meeting note was not found');return note}
-trackOperation('meeting-notes:actions',async(event,args)=>{if(!ownWindow(event)||!validMeetingArgs(args))throw new Error('Invalid action-items request');const note=await loadMeetingNote(args.id);const result=await meetingNotesAI.actions(args.providerId,note);const previous=new Map((note.actions||[]).map(item=>[item.text.toLocaleLowerCase(),item]));return meetingNotesStore.update(args.id,{actions:result.actions.map(item=>({...item,done:previous.get(item.text.toLocaleLowerCase())?.done===true}))})});
-trackOperation('meeting-notes:follow-up',async(event,args)=>{if(!ownWindow(event)||!validMeetingArgs(args))throw new Error('Invalid follow-up request');const note=await loadMeetingNote(args.id);const result=await meetingNotesAI.followUp(args.providerId,note);return meetingNotesStore.update(args.id,{followUp:result.text})});
-trackOperation('meeting-notes:translate',async(event,args)=>{if(!ownWindow(event)||!validMeetingArgs(args)||typeof args.language!=='string'||args.language.length>40)throw new Error('Invalid translation request');const note=await loadMeetingNote(args.id);const result=await meetingNotesAI.translate(args.providerId,note,args.language);return meetingNotesStore.update(args.id,{translation:{language:args.language,text:result.text}})});
-trackOperation('meeting-notes:ask-all',async(event,args)=>{if(!ownWindow(event)||!args||typeof args.providerId!=='string'||args.providerId.length>64||typeof args.question!=='string'||args.question.length>2000)throw new Error('Invalid question');const notes=await meetingNotesStore.list('');recordDiagnostic('meeting.ask-all','info',{notes:notes.length});return meetingNotesAI.askAll(args.providerId,notes,args.question)});
-trackOperation('meeting-notes:import-file',async event=>{if(!ownWindow(event))throw new Error('Invalid import request');const choice=await dialog.showOpenDialog(mainWindow,{title:'Import a recording',properties:['openFile'],filters:[{name:'Audio or video',extensions:IMPORT_EXTENSIONS},{name:'All files',extensions:['*']}]});if(choice.canceled||!choice.filePaths?.[0])return{imported:false};const saved=await importRecordingFile({recordingsDir:path.join(app.getPath('userData'),'recordings'),sourcePath:choice.filePaths[0],io:{...fs,stat:fs.stat,open:fs.open,copyFile:fs.copyFile,mkdir:fs.mkdir}});recordDiagnostic('meeting.imported','info',{bytes:saved.bytes,extension:path.extname(saved.name)});return{imported:true,...saved}});
-ipcMain.handle('meeting-notes:delete-audio',async(event,id)=>{if(!ownWindow(event)||typeof id!=='string'||id.length>64)throw new Error('Invalid meeting note id');const note=await loadMeetingNote(id);if(note.recordingPath){try{const target=await resolveRecordingPath(path.join(app.getPath('userData'),'recordings'),note.recordingPath,fs);await fs.unlink(target)}catch(error){if(error?.code!=='ENOENT'&&!/outside app data/.test(String(error?.message)))throw error}}recordDiagnostic('meeting.audio-deleted','info',{result:'success'});return meetingNotesStore.update(id,{recordingPath:'',audioDeleted:true})});
+let meetingService=null;
+let meetingJournal=null;
+function sendMeetingEvent(change){const event=change.note?{...change,note:viewNote(change.note)}:change;if(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.webContents.isLoadingMainFrame())mainWindow.webContents.send('meeting-notes:event',event)}
+function setupMeetings(){
+  const recordingsDir=path.join(app.getPath('userData'),'recordings');
+  meetingJournal=createMeetingJournal({root:path.join(app.getPath('userData'),'meeting-journal'),recordingsDir,io:fs});
+  meetingService=createMeetingService({
+    store:meetingNotesStore,journal:meetingJournal,ai:meetingNotesAI,index:passageIndex,settings:settingsStore,recordingsDir,io:fs,emit:sendMeetingEvent,diagnostic:recordDiagnostic,
+    transcribe:async({jobId,recordingPath,language,durationSeconds,onProgress})=>{
+      const prefs=await speechSettings.get();
+      const target=await resolveRecordingPath(recordingsDir,recordingPath,fs);
+      const info=await fs.stat(target);
+      if(!info.isFile()||!info.size)throw new Error('Recording is missing or empty');
+      const result=await dictationPipeline.process({id:jobId,model:LOCAL_MODELS.has(prefs.localModel)?prefs.localModel:'',language,vocabulary:prefs.vocabulary,purpose:'meeting',durationSeconds,recordingPath:target,onProgress});
+      for(const warning of result.warnings||[])recordDiagnostic('transcription.warning','warn',{code:warning.replace(/[^A-Za-z0-9+._ -]/g,'').slice(0,120)});
+      recordDiagnostic('transcription.completed','info',{engine:result.engine,purpose:'meeting',durationMs:result.durationMs});
+      return result;
+    }
+  });
+  registerMeetingIpc({
+    handle:(channel,handler)=>ipcMain.handle(channel,handler),handleTracked:trackOperation,trusted:event=>ownWindow(event)&&event.senderFrame===mainWindow.webContents.mainFrame,
+    service:meetingService,store:meetingNotesStore,ai:meetingNotesAI,index:passageIndex,recordingsDir:()=>recordingsDir,documentsDir:()=>app.getPath('documents'),dialog,window:()=>mainWindow,io:fs,diagnostic:recordDiagnostic,languages:ALLOWED_LANGUAGES
+  });
+}
+// Meetings must not offer to play sound that has been deleted.
+async function forgetDeletedAudio(){
+  const missing=new Set((await meetingService?.keepPaths()||[]).filter(file=>!fsSync.existsSync(file)));
+  if(missing.size)await meetingNotesStore.forgetAudio(file=>missing.has(file)).catch(()=>recordDiagnostic('meeting.audio-links-failed','warn',{code:'store-update-failed'}));
+}
 let activeOperations=0;
 function trackOperation(channel,handler){
  ipcMain.handle(channel,async(...args)=>{
@@ -265,10 +304,19 @@ function trackOperation(channel,handler){
 }
 let meetingRecordingActive=false;
 const MARK_SHORTCUT='Alt+Shift+M';
-ipcMain.handle('meeting:recording-state',async(event,active)=>{if(!ownWindow(event)||typeof active!=='boolean')throw new Error('Invalid meeting recording state');meetingRecordingActive=active;try{if(active){if(!globalShortcut.isRegistered(MARK_SHORTCUT))globalShortcut.register(MARK_SHORTCUT,()=>{if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('meeting:mark',{at:Date.now()})})}else if(globalShortcut.isRegistered(MARK_SHORTCUT))globalShortcut.unregister(MARK_SHORTCUT)}catch{recordDiagnostic('meeting.mark-shortcut-failed','warn',{code:'shortcut-conflict'})}return{active}});
+// A meeting that starts by itself is announced only once its sound is safely
+// arriving. If that does not happen, the card says so instead.
+let autoStarted=null;
+function announceAutoStart(ok){
+  if(!autoStarted)return;
+  const {app:name,timer}=autoStarted;clearTimeout(timer);autoStarted=null;
+  if(ok)showOnBar({title:`Taking notes · ${name}`,body:'Recording has started.',accept:'Stop and save',onClick:()=>sendMeetingCommand('stop'),timeoutMs:12000});
+  else showOnBar({title:'Recording did not start',body:'Open Meetings to see why.',accept:'Open',onClick:()=>{void openNotesPanel({record:false}).catch(()=>undefined)},timeoutMs:15000});
+}
+ipcMain.handle('meeting:recording-state',async(event,active)=>{if(!ownWindow(event)||typeof active!=='boolean')throw new Error('Invalid meeting recording state');meetingRecordingActive=active;if(active)announceAutoStart(true);else if(autoStarted)announceAutoStart(false);try{if(active){if(!globalShortcut.isRegistered(MARK_SHORTCUT))globalShortcut.register(MARK_SHORTCUT,()=>{if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('meeting:mark',{at:Date.now()})})}else if(globalShortcut.isRegistered(MARK_SHORTCUT))globalShortcut.unregister(MARK_SHORTCUT)}catch{recordDiagnostic('meeting.mark-shortcut-failed','warn',{code:'shortcut-conflict'})}return{active}});
 // Messages appear as a card on the floating bar. The system notification is
 // used only if the bar cannot show one.
-function showOnBar({title,body,accept,onClick,timeoutMs}){try{recordingIndicator.showPrompt({title,body,accept,onAccept:onClick,onDismiss:accept==='Stop'?()=>followUp.cancel():undefined},{timeoutMs});return}catch{}try{const {Notification}=require('electron');if(!Notification.isSupported())return;const note=new Notification({title,body,silent:true,icon:trayIconPath()});if(onClick)note.on('click',onClick);note.show()}catch{}}
+function showOnBar({title,body,accept,onClick,other,onOther,onDismiss,timeoutMs}){try{recordingIndicator.showPrompt({title,body,accept,onAccept:onClick,other,onOther,onDismiss:onDismiss||(accept==='Stop'?()=>followUp.cancel():undefined)},{timeoutMs});return}catch{}try{const {Notification}=require('electron');if(!Notification.isSupported())return;const note=new Notification({title,body,silent:true,icon:trayIconPath()});if(onClick)note.on('click',onClick);note.show()}catch{}}
 let meetingDetector=null;
 // The floating bar's right-click menu. The window reports its microphones so
 // the menu can list them; a choice is saved and sent back as a settings event.
@@ -281,7 +329,7 @@ async function openBarMenu(){const prefs=await settingsStore.get();const templat
 // Notices from a running meeting recording, shown on the bar.
 const MEETING_NOTICES={'mic-silent':{title:'No sound from your microphone',body:'Check that it is not muted or unplugged.'},'quiet':{title:'Still in the meeting?',body:'Nothing has been heard for 5 minutes.',accept:'Stop and save'},'limit-soon':{title:'Notes stop in 10 minutes',body:'A recording can run for 4 hours.',accept:'Stop and save'},'limit':{title:'Meeting notes saved',body:'The 4-hour limit was reached.'}};
 ipcMain.handle('meeting:notice',async(event,kind)=>{if(!ownWindow(event)||typeof kind!=='string'||!Object.hasOwn(MEETING_NOTICES,kind))throw new Error('Invalid meeting notice');const notice=MEETING_NOTICES[kind];showOnBar({title:notice.title,body:notice.body,accept:notice.accept,onClick:notice.accept?()=>sendMeetingCommand('stop'):undefined,timeoutMs:notice.accept?30000:10000});recordDiagnostic('meeting.notice','info',{kind});return{shown:true}});
-function setupMeetingDetector(){if(meetingDetector)return meetingDetector;meetingDetector=createMeetingDetector({getForeground:getForegroundApp,isBusy:()=>meetingRecordingActive,notify:({title,onClick,found})=>{if(appSettings?.meetingAutoStart){onClick();showOnBar({title:`Taking notes · ${found?.app||'meeting'}`,body:'Recording has started.',accept:'Stop and save',onClick:()=>sendMeetingCommand('stop'),timeoutMs:12000});return}showOnBar({title,body:'Take notes with Syllorbit?',accept:'Take notes',onClick,timeoutMs:30000})},onAccept:found=>{recordDiagnostic('meeting.detected-accepted','info',{app:found.app});void openNotesPanel().catch(error=>recordDiagnostic('meeting.notes-panel-failed','error',{code:String(error?.message||'unknown').slice(0,80)}))}});return meetingDetector}
+function setupMeetingDetector(){if(meetingDetector)return meetingDetector;meetingDetector=createMeetingDetector({getForeground:getForegroundApp,isBusy:()=>meetingRecordingActive,notify:({title,onClick,found})=>{if(appSettings?.meetingAutoStart){if(autoStarted)clearTimeout(autoStarted.timer);autoStarted={app:found?.app||'meeting',timer:setTimeout(()=>announceAutoStart(false),20000)};onClick();return}showOnBar({title,body:'Take notes with Syllorbit?',accept:'Take notes',onClick,timeoutMs:30000})},onAccept:found=>{recordDiagnostic('meeting.detected-accepted','info',{app:found.app});void openNotesPanel().catch(error=>recordDiagnostic('meeting.notes-panel-failed','error',{code:String(error?.message||'unknown').slice(0,80)}))}});return meetingDetector}
 ipcMain.handle('history:list',async(_event,query='')=>{if(typeof query!=='string'||query.length>500)throw new Error('Invalid history search');return historyStore.list(query)});
 ipcMain.handle('history:second-reading',async(event,id,model)=>{
   if(!ownWindow(event)||typeof id!=='string'||id.length>64||!LOCAL_MODELS.has(model)) throw new Error('Invalid comparison request');
@@ -300,14 +348,14 @@ ipcMain.handle('history:second-reading',async(event,id,model)=>{
 });
 ipcMain.handle('history:delete',async(_event,id)=>{if(typeof id!=='string'||id.length>64)throw new Error('Invalid history id');return{deleted:await historyStore.remove(id)}});
 ipcMain.handle('history:clear',async(event)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('History can only be cleared by the application window');const count=await historyStore.clear();recordDiagnostic('history.cleared','info',{transcriptCount:count});return{cleared:true,count}});
-ipcMain.handle('recordings:clear',async(event)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Recordings can only be cleared by the application window');const clear=createClearRecordingsOperation({recordingsDir:path.join(app.getPath('userData'),'recordings'),io:fs});const count=await clear();recordDiagnostic('recordings.cleared','info',{recordingCount:count});return{cleared:true,count}});
+ipcMain.handle('recordings:clear',async(event)=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Recordings can only be cleared by the application window');if(meetingService?.isRecording()||meetingService?.isBusy())throw new Error('Wait until the meeting has finished, then clear recordings');const recordingsDir=path.join(app.getPath('userData'),'recordings');const clear=createClearRecordingsOperation({recordingsDir,io:fs});let count=0;try{count=await clear()}finally{await forgetDeletedAudio()}recordDiagnostic('recordings.cleared','info',{recordingCount:count});return{cleared:true,count}});
 ipcMain.handle('providers:list',async()=>providerVault.list());
 ipcMain.handle('providers:save',async(_event,input)=>providerVault.save(input));
 ipcMain.handle('providers:set-model',async(_event,{id,model})=>providerVault.setModel(id,model));
 ipcMain.handle('providers:remove',async(_event,id)=>{if(typeof id!=='string'||id.length>64)throw new Error('Invalid provider id');return{deleted:await providerVault.remove(id)}});
-ipcMain.handle('providers:discover-models',async(_event,id)=>{const provider=(await providerVault.list()).find(item=>item.id===id);if(!provider)throw new Error('Provider was not found');return require('./provider-discovery.cjs').discoverProviderModels({provider,apiKey:await providerVault.getSecret(id)})});
+ipcMain.handle('providers:discover-models',async(_event,id)=>{const provider=(await providerVault.list()).find(item=>item.id===id);if(!provider)throw new Error('Provider was not found');return require('./provider-discovery.cjs').discoverProviderModels({provider,apiKey:await aiProviders.getSecret(id),fetcher:localGuard.fetch})});
 function sanitizeRewriteContext(context){if(!context||typeof context!=='object'||Array.isArray(context))return null;const result={};if(typeof context.appName==='string')result.appName=context.appName.slice(0,80);if(['messaging','work','email','other'].includes(context.category))result.category=context.category;if(['formal','casual','very-casual','excited'].includes(context.style))result.style=context.style;return result}
-ipcMain.handle('providers:rewrite',async(_event,args)=>{if(!args||typeof args.id!=='string'||args.id.length>64||typeof args.text!=='string'||args.text.length>100000||!['clean','professional','command'].includes(args.mode)||(args.selectedText!==undefined&&(typeof args.selectedText!=='string'||args.selectedText.length>100000)))throw new Error('Invalid rewrite request');return createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(args.id,args.text,args.mode,{selectedText:args.selectedText||'',context:sanitizeRewriteContext(args.context)})});
+ipcMain.handle('providers:rewrite',async(_event,args)=>{if(!args||typeof args.id!=='string'||args.id.length>64||typeof args.text!=='string'||args.text.length>100000||!['clean','professional','command'].includes(args.mode)||(args.selectedText!==undefined&&(typeof args.selectedText!=='string'||args.selectedText.length>100000)))throw new Error('Invalid rewrite request');return rewriteService().rewrite(args.id,args.text,args.mode,{selectedText:args.selectedText||'',context:sanitizeRewriteContext(args.context)})});
 const powershellPath=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
 // Spoken PC actions for AI command mode (open apps and sites, search, volume). Only fixed, allow-listed operations run; see pc-actions.cjs.
 const runPowershell=script=>new Promise((resolve,reject)=>execFile(powershellPath,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:15000,maxBuffer:8*1024*1024,encoding:'utf8'},(error,stdout)=>error?reject(new Error('Windows could not complete that action')):resolve(stdout)));
@@ -336,7 +384,7 @@ const assistantTasks=createAssistantTasks({file:path.join(app.getPath('userData'
   setVolume:async percent=>{const steps=Math.round(Math.max(0,Math.min(100,percent))/2);await runPowershell('$k=New-Object -ComObject WScript.Shell;1..50|ForEach-Object{$k.SendKeys([char]174)};'+(steps?'1..'+steps+'|ForEach-Object{$k.SendKeys([char]175)}':''));return undefined},
   // The level Windows reports afterwards is what the user is told.
   setBrightness:async percent=>{const level=Math.round(Math.max(0,Math.min(100,percent)));let out;try{out=await runPowershell("$ErrorActionPreference='Stop';Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods|Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{Timeout=[uint32]1;Brightness=[byte]"+level+"}|Out-Null;Start-Sleep -Milliseconds 400;(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness|Select-Object -First 1).CurrentBrightness")}catch{throw new Error('Windows cannot change the brightness of this screen (usual for a desktop monitor).')}const actual=Number(String(out).trim());return Number.isFinite(actual)&&String(out).trim()?actual:undefined}});
-const pcActions=createPcActions({fetchText:url=>fetch(url,{signal:AbortSignal.timeout(7000),headers:{'Accept-Language':'en-US,en;q=0.9'}}).then(response=>response.ok?response.text():''),openExternal:url=>shell.openExternal(url),openPath:target=>shell.openPath(target),getPath:name=>app.getPath(name),exists:file=>fsSync.existsSync(file),launch:(file,args)=>{const child=spawn(file,args,{detached:true,stdio:'ignore'});child.once('error',()=>{});child.unref()},powershell:runPowershell,tasks:assistantTasks});
+const pcActions=createPcActions({fetchText:url=>localGuard.fetch(url,{signal:AbortSignal.timeout(7000),headers:{'Accept-Language':'en-US,en;q=0.9'}}).then(response=>response.ok?response.text():''),openExternal:url=>shell.openExternal(url),openPath:target=>shell.openPath(target),getPath:name=>app.getPath(name),exists:file=>fsSync.existsSync(file),launch:(file,args)=>{const child=spawn(file,args,{detached:true,stdio:'ignore'});child.once('error',()=>{});child.unref()},powershell:runPowershell,tasks:assistantTasks});
 ipcMain.handle('bridge:info',async event=>{if(!ownWindow(event)||!browserBridge)throw new Error('Browser extension link is not ready');return browserBridgeInfo()});
 ipcMain.handle('bridge:regenerate',async event=>{if(!ownWindow(event)||!browserBridge)throw new Error('Browser extension link is not ready');await browserPairing.renew();recordDiagnostic('bridge.pairing','info',{renewed:true});return browserBridgeInfo()});
 ipcMain.handle('bridge:open-folder',async event=>{if(!ownWindow(event))throw new Error('Invalid request');const failed=await shell.openPath(browserExtensionFolder());if(failed)throw new Error('The extension folder could not be opened');return true});
@@ -380,21 +428,26 @@ const startUpdates=require('./update-host.cjs').register({
   settings:()=>appSettings||{},quitting:value=>{isQuitting=value},log:recordDiagnostic,
   busy:()=>activeOperations>0||meetingRecordingActive||meetingShortcutPaused||jobs.size>0||['recording','processing'].includes(recordingIndicator.getMode())
 });
-const cloudTranscriber=createCloudTranscriber({providers:{list:()=>providerVault.list(),getSecret:id=>providerVault.getSecret(id)},readFile:file=>fs.readFile(file),stat:file=>fs.stat(file)});
+// One place decides what may leave this PC. See local-only.cjs.
+const localGuard=createLocalGuard({enabled:async()=>(await settingsStore.get()).keepEverythingLocal===true});
+const aiProviders=localGuard.guardProviders({list:()=>providerVault.list(),getSecret:id=>providerVault.getSecret(id)});
+const speechSettings=localGuard.guardSettings({get:()=>settingsStore.get()},{list:()=>providerVault.list()});
+function rewriteService(){return createRewriteService({providers:aiProviders,settings:speechSettings,fetcher:localGuard.fetch})}
+const cloudTranscriber=createCloudTranscriber({providers:aiProviders,fetcher:localGuard.fetch,readFile:file=>fs.readFile(file),stat:file=>fs.stat(file)});
 const pauseProfile=require('./pause-profile.cjs').createPauseProfile({filePath:path.join(app.getPath('userData'),'pause-profile.json'),fs});
 const dictationTrace=require('./dictation-trace.cjs').createDictationTrace({directory:path.join(app.getPath('userData'),'diagnostics','dictations'),fs});
 const {mergePronunciations}=require('./pronunciation.cjs');
 // Stores how one of the user's own terms was heard, so it is recognised next time.
 async function rememberHeard(pairs){const current=await settingsStore.get();const next=mergePronunciations(current.pronunciations,pairs);if(!next)return;const saved=await settingsStore.update({pronunciations:next});appSettings=saved;if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('flow:event',{type:'settings',settings:saved})}
 const dictationPipeline=createDictationPipeline({
-  settings:{get:()=>settingsStore.get()},
-  repair:(providerId,text,options)=>createRewriteService({providers:providerVault,settings:settingsStore}).repairTerms(providerId,text,options),
+  settings:speechSettings,
+  repair:(providerId,text,options)=>rewriteService().repairTerms(providerId,text,options),
   pauseProfile,
   rememberHeard,
   saveTrace:trace=>dictationTrace.save(trace),
-  localTranscribe:args=>transcriptionWorker.transcribe(args),
+  localTranscribe:async args=>{const model=require('./local-models.cjs').modelForLanguage(args,modelDir);return{...await transcriptionWorker.transcribe({...args,model}),model}},
   cloud:cloudTranscriber,
-  rewrite:(providerId,text,mode,options)=>createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(providerId,text,mode,options),
+  rewrite:(providerId,text,mode,options)=>rewriteService().rewrite(providerId,text,mode,options),
   // Privacy settings are read at the moment of saving: history can be switched off, and
   // a transcript never points at audio that is not kept.
   history:{append:async entry=>{if(!historyStore)return null;const privacy=await settingsStore.get();if(!privacy.saveHistory)return null;return historyStore.append(privacy.saveRecordings?entry:{...entry,recordingName:''})}},
@@ -430,6 +483,7 @@ ipcMain.handle('data:undo',async event=>{setupRequest(event);const undone=await 
 ipcMain.handle('data:can-undo',event=>{setupRequest(event);return dataTransfer.canUndo()});
 ipcMain.handle('data:export',async event=>{setupRequest(event);const choice=await dialog.showSaveDialog(mainWindow,{title:'Save a Syllorbit backup',defaultPath:path.join(app.getPath('documents'),`Syllorbit-Backup-${new Date().toISOString().slice(0,10)}.${BRAND.backupExtension}`),filters:[{name:'Syllorbit backup',extensions:[BRAND.backupExtension]}]});if(choice.canceled||!choice.filePath)return null;const result=await dataTransfer.exportBackup(choice.filePath);recordDiagnostic('data.exported','info',result.counts);return{...result,name:path.basename(result.path)}});
 ipcMain.handle('transcription:download',(event,args)=>modelDownloader.download({sender:event.sender,args}));
+ipcMain.handle('transcription:remove-model',(event,model)=>{if(!fromAppWindow(event))throw new Error('Invalid model request');if(jobs.size||activeOperations>0)throw new Error('Wait until the current transcription or download has finished');return require('./local-models.cjs').removeModel(model,process.env.HARVIONYX_MODEL_DIR||path.join(app.getPath('userData'),'models'))});
 trackOperation('transcription:run',async(event,args)=>{if(!args||typeof args.id!=='string'||args.id.length>100||!(args.model===''||LOCAL_MODELS.has(args.model))||typeof args.recordingPath!=='string'||!ALLOWED_LANGUAGES.has(args.language||'auto')||!Array.isArray(args.vocabulary)||args.vocabulary.length>200||args.vocabulary.some(item=>typeof item!=='string'||!item.trim()||item.trim().length>80)||(args.purpose!==undefined&&!['dictation','command','meeting'].includes(args.purpose))||(args.durationSeconds!==undefined&&(!Number.isFinite(args.durationSeconds)||args.durationSeconds<0||args.durationSeconds>86400)))throw new Error('Invalid transcription request');const recordings=path.join(app.getPath('userData'),'recordings'),target=await resolveRecordingPath(recordings,args.recordingPath,fs);const st=await fs.stat(target);if(!st.isFile()||!st.size)throw new Error('Recording is missing or empty');return runWhisper(event.sender,{id:args.id,model:args.model,language:args.language||'auto',vocabulary:args.vocabulary,purpose:args.purpose||'dictation',durationSeconds:args.durationSeconds,pauses:sanitizeTimeline(args.pauses),audioChunks:sanitizeAudioChunks(args.audioChunks),recordingPath:target}).then(async result=>{/* Audio is kept only when the user chose to keep it. Only audio captured in this session is removed, and only once it has been transcribed: imported files, meeting audio and failed dictations stay. */if((args.purpose||'dictation')!=='meeting'&&freshRecordings.has(target)){try{if(!(await settingsStore.get()).saveRecordings){await fs.unlink(target);freshRecordings.delete(target)}}catch{}}return result})});
 // Pause-aligned WAV pieces of the recording, prepared by the app window for cloud speech recognition.
 function sanitizeAudioChunks(value){if(!Array.isArray(value)||value.length<2||value.length>80)return null;const out=[];let last=0;for(const piece of value){if(!piece||!Number.isFinite(piece.start)||!Number.isFinite(piece.end)||piece.start<last-0.01||piece.end<=piece.start||piece.end-piece.start>60||!(piece.bytes instanceof Uint8Array)||piece.bytes.byteLength<=44||piece.bytes.byteLength>2*1024*1024)return null;const bytes=Buffer.from(piece.bytes.buffer,piece.bytes.byteOffset,piece.bytes.byteLength);if(bytes.subarray(0,4).toString('latin1')!=='RIFF'||bytes.subarray(8,12).toString('latin1')!=='WAVE')return null;out.push({start:piece.start,end:piece.end,bytes});last=piece.end}return out}
@@ -442,19 +496,36 @@ ipcMain.handle('pause-profile:get',async event=>{if(!fromAppWindow(event))throw 
 ipcMain.handle('pause-profile:clear',async event=>{if(!fromAppWindow(event))throw new Error('Invalid request');await pauseProfile.clear();return{cleared:true}});
 // Teach a term by voice: hears a short clip with no dictionary hints and
 // returns what the recogniser wrote. The clip is deleted straight away.
-trackOperation('pronunciation:hear',async(event,{bytes,mimeType}={})=>{if(!fromAppWindow(event)||(!Buffer.isBuffer(bytes)&&!(bytes instanceof Uint8Array)))throw new Error('Invalid request');const data=Buffer.from(bytes);if(data.length<200||data.length>4*1024*1024)throw new Error('Recording is empty or too long');let ext;if(String(mimeType).includes('webm')&&data.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))ext='webm';else if(String(mimeType).includes('ogg')&&data.subarray(0,4).toString()==='OggS')ext='ogg';else throw new Error('Recording format validation failed');const dir=await fs.mkdtemp(path.join(app.getPath('temp'),'hvx-teach-'));const file=path.join(dir,`clip.${ext}`);try{await fs.writeFile(file,data,{flag:'wx'});const prefs=await settingsStore.get();const language=ALLOWED_LANGUAGES.has(prefs.language)?prefs.language:'auto';let result;if(prefs.transcriptionEngine==='cloud'&&prefs.transcriptionProviderId)result=await cloudTranscriber.transcribe(prefs.transcriptionProviderId,file,{language,vocabulary:[],model:prefs.cloudTranscriptionModel||''});else{if(!LOCAL_MODELS.has(prefs.localModel))throw new Error('Download a local model or choose cloud transcription first');result=await transcriptionWorker.transcribe({id:`teach-${Date.now()}`,model:prefs.localModel,language,vocabulary:[],recordingPath:file})}return{text:typeof result?.text==='string'?result.text.trim().slice(0,200):''}}finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>undefined)}});
+trackOperation('pronunciation:hear',async(event,{bytes,mimeType}={})=>{if(!fromAppWindow(event)||(!Buffer.isBuffer(bytes)&&!(bytes instanceof Uint8Array)))throw new Error('Invalid request');const data=Buffer.from(bytes);if(data.length<200||data.length>4*1024*1024)throw new Error('Recording is empty or too long');let ext;if(String(mimeType).includes('webm')&&data.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])))ext='webm';else if(String(mimeType).includes('ogg')&&data.subarray(0,4).toString()==='OggS')ext='ogg';else throw new Error('Recording format validation failed');const dir=await fs.mkdtemp(path.join(app.getPath('temp'),'hvx-teach-'));const file=path.join(dir,`clip.${ext}`);try{await fs.writeFile(file,data,{flag:'wx'});const prefs=await speechSettings.get();const language=ALLOWED_LANGUAGES.has(prefs.language)?prefs.language:'auto';let result;if(prefs.transcriptionEngine==='cloud'&&prefs.transcriptionProviderId)result=await cloudTranscriber.transcribe(prefs.transcriptionProviderId,file,{language,vocabulary:[],model:prefs.cloudTranscriptionModel||''});else{if(!LOCAL_MODELS.has(prefs.localModel))throw new Error('Download a local model or choose cloud transcription first');result=await transcriptionWorker.transcribe({id:`teach-${Date.now()}`,model:prefs.localModel,language,vocabulary:[],recordingPath:file})}return{text:typeof result?.text==='string'?result.text.trim().slice(0,200):''}}finally{await fs.rm(dir,{recursive:true,force:true}).catch(()=>undefined)}});
 ipcMain.handle('transcription:cancel',async(_event,{id})=>{if(transcriptionWorker.cancel(id))return{cancelled:true};const p=jobs.get(id);if(!p){dictationPipeline.cancelQueued(id);return{cancelled:false}}p.kill();jobs.delete(id);return{cancelled:true}});
+ipcMain.handle('dictation:draft',(event,action='get')=>{
+  if(!ownWindow(event)||!['get','copy','discard'].includes(action))throw new Error('Invalid draft request');
+  const draft=writingTarget.draft();
+  if(action==='copy'&&draft)require('electron').clipboard.writeText(draft.text);
+  if(action==='discard'){writingTarget.clearDraft();return null}
+  return draft?{text:draft.text,title:draft.title,createdAt:draft.createdAt}:null;
+});
 ipcMain.handle('dictation:paste-last',async event=>{if(!mainWindow||event.sender!==mainWindow.webContents)throw new Error('Invalid paste request');return pasteLastTranscript()});
-async function pasteLastTranscript(){const text=dictationPipeline.lastText();if(!text){recordDiagnostic('dictation.paste-last-empty','info',{result:'empty'});return{inserted:false}}try{const result=await textInserter.insert(text);recordDiagnostic('dictation.paste-last','info',{result:'success'});return result}catch(error){recordDiagnostic('text.insert.failed','error',{code:'paste-last-failed'});throw error}}
+async function pasteLastTranscript(){const text=dictationPipeline.lastText();if(!text){recordDiagnostic('dictation.paste-last-empty','info',{result:'empty'});return{inserted:false}}try{const result=await writingTarget.deliverHere(text);recordDiagnostic('dictation.paste-last','info',{result:result.inserted?'success':'draft'});return result}catch(error){recordDiagnostic('text.insert.failed','error',{code:'paste-last-failed'});throw error}}
 const PASTE_LAST_ACCELERATOR='Alt+Shift+Z';let pasteLastRegistered=false;
 function configurePasteLastShortcut(enabled){try{if(pasteLastRegistered&&!enabled){globalShortcut.unregister(PASTE_LAST_ACCELERATOR);pasteLastRegistered=false}else if(!pasteLastRegistered&&enabled){pasteLastRegistered=globalShortcut.register(PASTE_LAST_ACCELERATOR,()=>{void pasteLastTranscript().catch(()=>{})});if(!pasteLastRegistered)recordDiagnostic('shortcut.paste-last-unavailable','warn',{code:'accelerator-in-use',shortcut:PASTE_LAST_ACCELERATOR})}}catch{pasteLastRegistered=false;recordDiagnostic('shortcut.paste-last-unavailable','warn',{code:'registration-failed'})}}
 let registeredAICommandKey=null;
 function configureAICommandShortcut(enabled,key){try{if(registeredAICommandKey){globalShortcut.unregister(registeredAICommandKey);registeredAICommandKey=null}const targetKey=key||'Shift+CapsLock';if(enabled&&targetKey&&targetKey!=='Shift+CapsLock'){const ok=globalShortcut.register(targetKey,()=>{emitShortcutEvent({type:'command-toggle'})});if(ok)registeredAICommandKey=targetKey;else recordDiagnostic('shortcut.ai-command-unavailable','warn',{code:'accelerator-in-use',shortcut:targetKey})}}catch{registeredAICommandKey=null}}
-ipcMain.handle('recordings:list',async()=>{const dir=path.join(app.getPath('userData'),'recordings');await fs.mkdir(dir,{recursive:true});return(await fs.readdir(dir,{withFileTypes:true})).filter(x=>x.isFile()&&['.webm','.ogg','.wav','.mp3','.m4a','.flac','.mp4','.mov','.mkv'].includes(path.extname(x.name).toLowerCase())).map(x=>({name:x.name,path:path.join(dir,x.name)}))});
+ipcMain.handle('learned:export',async event=>{
+  if(!ownWindow(event))throw new Error('Invalid export request');
+  const words=(await settingsStore.get()).learnedWords||[];
+  // Quoted, and never starting with a character a spreadsheet would run as a formula.
+  const cell=value=>`"${String(value??'').replace(/^[=+\-@\t\r]/,"'$&").replace(/"/g,'""')}"`;
+  const choice=await dialog.showSaveDialog(mainWindow,{title:'Export learned corrections',defaultPath:path.join(app.getPath('documents'),'Syllorbit learned corrections.csv'),filters:[{name:'CSV',extensions:['csv']}]});
+  if(choice.canceled||!choice.filePath)return{exported:false};
+  await fs.writeFile(choice.filePath,`\uFEFF${[['Heard','Written as','App','Learned on'],...words.map(item=>[item.from,item.to,item.app,item.at])].map(row=>row.map(cell).join(',')).join('\r\n')}\r\n`,'utf8');
+  return{exported:true,name:path.basename(choice.filePath)};
+});
+ipcMain.handle('recordings:list',async()=>{const dir=path.join(app.getPath('userData'),'recordings');await fs.mkdir(dir,{recursive:true});return Promise.all((await fs.readdir(dir,{withFileTypes:true})).filter(x=>x.isFile()&&['.webm','.ogg','.wav','.mp3','.m4a','.flac','.mp4','.mov','.mkv'].includes(path.extname(x.name).toLowerCase())&&!x.name.startsWith('live-')).map(async x=>{const file=path.join(dir,x.name);let savedAt='';try{savedAt=(await fs.stat(file)).mtime.toISOString()}catch{}return{name:x.name,path:file,savedAt}})).then(items=>items.sort((a,b)=>b.savedAt.localeCompare(a.savedAt)))});
 ipcMain.handle('recording:read',async(_event,filePath)=>{if(typeof filePath!=='string')throw new Error('Invalid recording path');const root=path.join(app.getPath('userData'),'recordings'),target=await resolveRecordingPath(root,filePath,fs);const b=await fs.readFile(target);if(!b.length||b.length>250*1024*1024)throw new Error('Invalid recording file');return b});
-ipcMain.handle('recording:delete',async(_event,filePath)=>{if(typeof filePath!=='string')throw new Error('Invalid recording path');const root=path.join(app.getPath('userData'),'recordings'),target=await resolveRecordingPath(root,filePath,fs);await fs.unlink(target);return{deleted:true}});
+ipcMain.handle('recording:delete',async(_event,filePath)=>{if(typeof filePath!=='string')throw new Error('Invalid recording path');const root=path.join(app.getPath('userData'),'recordings'),target=await resolveRecordingPath(root,filePath,fs);await fs.unlink(target);await forgetDeletedAudio();return{deleted:true}});
 ipcMain.handle('clipboard:write',async(_event,text)=>{if(typeof text!=='string'||text.length>1000000)throw new Error('Invalid clipboard text');require('electron').clipboard.writeText(text);return{copied:true}});
-ipcMain.handle('text:insert',async(event,text,command)=>{if(typeof text!=='string'||!text.trim()||text.length>1000000)throw new Error('Invalid text for insertion');if(recordingIndicator.acceptsSender(event.sender)||!BrowserWindow.getAllWindows().some(win=>!win.isDestroyed()&&win.webContents===event.sender))throw new Error('Text insertion request is not from the application window');try{const isDictation=text===dictationPipeline.lastText();const result=command?await insertAtTarget(text,command.target||null):await textInserter.insert(text);if(command)commandTalk?.written(String(command.request||'').slice(0,2000),text);if(isDictation)void flowFeatures?.afterInsert(text).catch(()=>undefined);else{dictationPipeline.rememberText(text);dictationPipeline.clearUnpolished()}recordDiagnostic('text.insert.success','info',{result:'success',byteCount:Buffer.byteLength(text,'utf8')});return result}catch(error){recordDiagnostic('text.insert.failed','error',{code:'windows-paste-failed'});throw error}});
+ipcMain.handle('text:insert',async(event,text,command)=>{if(typeof text!=='string'||!text.trim()||text.length>1000000)throw new Error('Invalid text for insertion');if(recordingIndicator.acceptsSender(event.sender)||!BrowserWindow.getAllWindows().some(win=>!win.isDestroyed()&&win.webContents===event.sender))throw new Error('Text insertion request is not from the application window');try{const isDictation=text===dictationPipeline.lastText();const result=command?await insertAtTarget(text,command.target||null):await writingTarget.deliver(text);if(result.inserted)recordingIndicator.say(result.app?`Paste requested in ${result.app}`:'Paste requested');if(!result.inserted){recordDiagnostic('text.insert.draft','info',{reason:result.reason});dictationPipeline.rememberText(text);return result}if(command)commandTalk?.written(String(command.request||'').slice(0,2000),text);if(isDictation)void flowFeatures?.afterInsert(text).catch(()=>undefined);else{dictationPipeline.rememberText(text);dictationPipeline.clearUnpolished()}recordDiagnostic('text.insert.success','info',{result:'success',byteCount:Buffer.byteLength(text,'utf8')});return result}catch(error){recordDiagnostic('text.insert.failed','error',{code:'windows-paste-failed'});throw error}});
 const DIAGNOSTIC_EVENTS=new Set(['recording.state','recording.failed','transcription.failed','model.download.failed','text.insert.failed']);
 ipcMain.handle('diagnostics:record',async(event,payload)=>{if(!BrowserWindow.getAllWindows().some(win=>!win.isDestroyed()&&win.webContents===event.sender)||!payload||!DIAGNOSTIC_EVENTS.has(payload.event)||!['info','warn','error'].includes(payload.level||'info'))throw new Error('Invalid diagnostic event');await diagnostics.record(payload.event,payload.level||'info',payload.details);return{recorded:true}});
 ipcMain.handle('diagnostics:get',async()=>{const shortcut=shortcutController.status(),permission=readMicrophonePermissionStatus(systemPreferences);recordDiagnostic('microphone.permission','info',{permission});return{electronVersion:process.versions.electron,platform:process.platform,architecture:process.arch,electronSandbox:true,helper:{available:fsSync.existsSync(hookPath),running:shortcut.helperRunning},shortcut,microphone:{permission}}});
@@ -476,13 +547,14 @@ app.whenReady().then(async()=>{
     readContext:async()=>{if(process.platform!=='win32'||!fsSync.existsSync(hookPath))return null;const out=(await runHelper(['--context'],2500)).trim();const parsed=JSON.parse(out);return parsed&&typeof parsed==='object'?parsed:null},
     sendUndo:()=>runHelper(['--undo'],3000),
     textInserter,
+    writing:writingTarget,
     pipeline:dictationPipeline,
     getSettings:()=>settingsStore.get(),
     updateSettings:async patch=>{const next=await settingsStore.update(patch);appSettings=next;return next},
     getHistory:()=>historyStore,
     scratchpad:()=>scratchpadStore,
-    rewrite:(providerId,text,mode,options)=>createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(providerId,text,mode,options),
-    captureSelection:async()=>{const appInfo=await focusedDestination();let context=null;if(appInfo){const category=classifyApplication(appInfo.process,appInfo.title);let style='formal';try{style=normaliseAppStyles((await settingsStore.get()).appStyles)[category]||'formal'}catch{}appInfo.style=style;context={appName:appInfo.process,category,style}}if(!appInfo?.inspected||appInfo.field==='sensitive'||isSelectionCopyUnsafe(appInfo.process))return{text:'',context};let text='';try{text=await textInserter.captureSelection({lineCopyEditor:copiesLineWithoutSelection(appInfo.process)})}catch{text=''}return{text,context}},
+    rewrite:(providerId,text,mode,options)=>rewriteService().rewrite(providerId,text,mode,options),
+    captureSelection:async()=>{const appInfo=await focusedDestination();let context=null;if(appInfo){const category=classifyApplication(appInfo.process,appInfo.title);let style='formal';try{style=normaliseAppStyles((await settingsStore.get()).appStyles)[category]||'formal'}catch{}appInfo.style=style;context={appName:appInfo.process,category,style}}if(!appInfo?.inspected||appInfo.field==='sensitive'||isSelectionCopyUnsafe(appInfo.process))return{text:'',context};let text='';try{text=await textInserter.captureSelection({lineCopyEditor:copiesLineWithoutSelection(appInfo.process)})}catch{text=''}return{text,context,target:appInfo}},
     indicator:recordingIndicator,
     notify:({title,body,onClick,accept})=>showOnBar({title,body,accept:accept||(onClick?'Open':''),onClick,timeoutMs:onClick?12000:6000}),
     sendToRenderer:(channel,payload)=>{if(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.webContents.isLoadingMainFrame())mainWindow.webContents.send(channel,payload)},
@@ -497,7 +569,8 @@ app.whenReady().then(async()=>{
   try{const setup=await onboardingState.ensure();recordDiagnostic('onboarding.state','info',{status:setup.status,step:setup.step,existingUser:setup.existingUser})}catch{recordDiagnostic('onboarding.state-failed','error',{code:'onboarding-state-unwritable'})}
   dataTransfer=createDataTransfer({userDataDir:app.getPath('userData'),settings:settingsStore,io:fs,appVersion:app.getVersion()});
   providerVault=createProviderVault(path.join(app.getPath('userData'),'providers.json'),safeStorage,fs);
-  meetingNotesAI=createMeetingNotesAI({providers:providerVault});
+  meetingNotesAI=createMeetingNotesAI({providers:aiProviders,fetcher:localGuard.fetch,index:passageIndex});
+  setupMeetings();
   browserPairing=createPairingStore({file:path.join(app.getPath('userData'),'browser-extension.json'),io:fs});
   const voiceFolder=path.join(app.getPath('userData'),'voices');
   speechPrefs=createSpeechPreferences({file:path.join(app.getPath('userData'),'speech.json'),io:fs});
@@ -506,9 +579,9 @@ app.whenReady().then(async()=>{
   // Saved audio goes to Music\Syllorbit. Anyone who already has a Music\Harvionyx Flow
   // folder keeps using it, so earlier files stay where they expect them.
   {const legacyAudio=path.join(app.getPath('music'),BRAND.legacyProductName),brandAudio=path.join(app.getPath('music'),BRAND.productName);audioFolder=fsSync.existsSync(legacyAudio)&&!fsSync.existsSync(brandAudio)?legacyAudio:brandAudio}
-  speech=createSpeechService({engine:speechEngine,player:speechSpeaker,preferences:()=>speechPrefs.get(),onState:onSpeechState,saver:createAudioSaver({folder:audioFolder,io:fs}),writeScript:async(kind,text,language)=>(await createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(await resolveProvider(settingsStore,providerVault),scriptInstruction(kind,language),'command',{selectedText:text})).text});
+  speech=createSpeechService({engine:speechEngine,player:speechSpeaker,preferences:()=>speechPrefs.get(),onState:onSpeechState,saver:createAudioSaver({folder:audioFolder,io:fs}),writeScript:async(kind,text,language)=>(await rewriteService().rewrite(await resolveProvider(speechSettings,aiProviders),scriptInstruction(kind,language),'command',{selectedText:text})).text});
   customActions=createCustomActions({file:path.join(app.getPath('userData'),'custom-actions.json'),io:fs});
-  actionRunner=createActionRunner({settings:settingsStore,providers:providerVault,custom:customActions,rewrite:(providerId,text,mode,options)=>createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(providerId,text,mode,options)});
+  actionRunner=createActionRunner({settings:speechSettings,providers:aiProviders,custom:customActions,rewrite:(providerId,text,mode,options)=>rewriteService().rewrite(providerId,text,mode,options)});
   quickMenuPrefs=createQuickMenuPreferences({file:path.join(app.getPath('userData'),'quick-menu.json'),io:fs});
   quickMenu=createQuickMenu({BrowserWindow,screen:require('electron').screen,ipcMain,actions:actionRunner,capture:captureMenuSelection,destination:focusedDestination,insert:insertAtTarget,copy:value=>require('electron').clipboard.writeText(value),notify:({title,body})=>showOnBar({title,body,timeoutMs:8000}),log:recordDiagnostic,speak:async(kind,text)=>{speechAutoPaused=false;const result=await runSpeechCommand({type:kind},text);if(result&&result.ok&&/^Downloading/.test(result.message||''))showOnBar({title:'Downloading the voice',body:'About 330 MB, first time only. Try again in a few minutes.',timeoutMs:10000})}});
   commandTalk=createCommandConversation({pcActions,
@@ -517,14 +590,19 @@ app.whenReady().then(async()=>{
       const prefs=require('./response-plan.cjs').preferences((await speechPrefs.get()).assistant);
       if(prefs.learn)await speechPrefs.update({assistant:{...prefs,learned:{...prefs.learned,[category]:mode}}});
     },
-    ...require('./response-plan.cjs').createLanguageTools(createRewriteService({providers:providerVault,settings:settingsStore})),
+    ...require('./response-plan.cjs').createLanguageTools(rewriteService()),
     menu:actionRunner,speakItems:QUICK_SPEAK_ITEMS,speakSelection:(id,text)=>runSpeechCommand({type:id},text),say:async text=>{speechAutoPaused=false;return speech.speak({kind:'reply',text})},stopSpeaking:()=>{stopRinging();stopSpeech()},voiceReady:async()=>Boolean(speech&&speechEngine.status().downloaded&&(await speechPrefs.get()).spokenReplies),insert:insertAtTarget,copy:value=>require('electron').clipboard.writeText(value),show:showOnBar,listen:()=>{if(allowFollowUp&&speech.status().kind==='reply')followUp.arm()},log:recordDiagnostic});
   // Saved alarms, timers and reminders start being watched; the clock is looked at again when the PC wakes.
   void assistantTasks.start();
   try{require('electron').powerMonitor.on('resume',()=>{void assistantTasks.refresh()})}catch{}
   void quickMenuPrefs.get().then(saved=>{configureQuickMenuShortcut(saved.enabled,saved.shortcut);configureDirectShortcuts(saved.direct)});
-  browserBridge=createBrowserBridge({http:require('node:http'),speech,actions:actionRunner,pairing:browserPairing,settings:settingsStore,providers:providerVault,version:app.getVersion(),log:recordDiagnostic,rewrite:(providerId,text,mode,options)=>createRewriteService({providers:providerVault,settings:settingsStore}).rewrite(providerId,text,mode,options)});
+  browserBridge=createBrowserBridge({http:require('node:http'),speech,actions:actionRunner,pairing:browserPairing,settings:speechSettings,providers:aiProviders,version:app.getVersion(),log:recordDiagnostic,rewrite:(providerId,text,mode,options)=>rewriteService().rewrite(providerId,text,mode,options)});
   void browserBridge.start();
+  // Short clips cut for the live draft are removed as soon as they are read;
+  // any left by a crash go now.
+  try{const dir=path.join(app.getPath('userData'),'recordings');for(const name of await fs.readdir(dir))if(/^live-.*\.(?:webm|ogg)$/.test(name))await fs.unlink(path.join(dir,name)).catch(()=>undefined)}catch{/* no recordings yet */}
+  // Notes from an earlier version are converted once, with the original file kept beside them.
+  try{const upgrade=await meetingNotesStore.migrate();if(upgrade.migrated)recordDiagnostic('meeting.notes-upgraded','info',{count:upgrade.count,unreadable:upgrade.unreadable})}catch{recordDiagnostic('meeting.notes-upgrade-failed','error',{code:'meeting-notes-left-unchanged'})}
   try{const recovered=await meetingNotesStore.recoverInterrupted();if(recovered)recordDiagnostic('meeting.recovered-interrupted','warn',{count:recovered})}catch{recordDiagnostic('meeting.recovery-failed','error',{code:'meeting-notes-unreadable'})}
   appSettings=await settingsStore.get();
   startUpdates();
@@ -534,7 +612,7 @@ app.whenReady().then(async()=>{
   launchHidden=isHiddenStartup({app,argv:process.argv});
   // First-time setup must be seen: never start hidden while it is unfinished.
   try{if((await onboardingState.get()).required)launchHidden=false}catch{}
-  const runRetention=async()=>{try{const current=await settingsStore.get();const removed=await applyRetention({retentionDays:current.retentionDays,history:historyStore,recordingsDir:path.join(app.getPath('userData'),'recordings'),keepRecordings:async()=>(await meetingNotesStore.list()).map(note=>note.recordingPath),io:fs});if(removed.history||removed.recordings)recordDiagnostic('privacy.retention-applied','info',removed)}catch{recordDiagnostic('privacy.retention-failed','warn',{code:'retention-failed'})}};
+  const runRetention=async()=>{try{const current=await settingsStore.get();const removed=await applyRetention({retentionDays:current.retentionDays,history:historyStore,recordingsDir:path.join(app.getPath('userData'),'recordings'),keepRecordings:()=>meetingService.keepPaths(),io:fs});const expired=await meetingService.enforceDeadline();if(expired)recordDiagnostic('meeting.audio-expired','info',{count:expired});if(removed.history||removed.recordings)recordDiagnostic('privacy.retention-applied','info',removed)}catch{recordDiagnostic('privacy.retention-failed','warn',{code:'retention-failed'})}};
   void runRetention();setInterval(()=>void runRetention(),6*60*60*1000).unref?.();
   if(appSettings.floatingBarPosition)recordingIndicator.loadPosition(appSettings.floatingBarPosition);
   recordingIndicator.setAICommandEnabled(appSettings.aiCommandShortcutEnabled);
@@ -576,7 +654,16 @@ app.whenReady().then(async()=>{
   process.exitCode=1;
 });
 
-app.on('will-quit',()=>{
+// Notes typed just before closing and the last sound of a recording are
+// written before the app ends. Sound already on disk is offered for recovery.
+let savedBeforeQuit=false;
+app.on('will-quit',event=>{
+  if(!savedBeforeQuit&&meetingService){
+    savedBeforeQuit=true;event.preventDefault();
+    const timeout=new Promise(resolve=>setTimeout(resolve,3000));
+    void Promise.race([Promise.allSettled([meetingService.suspend(),meetingNotesStore.settled()]),timeout]).then(()=>app.quit());
+    return;
+  }
   recordDiagnostic('app.shutdown','info',{status:'will-quit'});
   browserBridge?.stop();
   assistantTasks.stop();stopRinging();

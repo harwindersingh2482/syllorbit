@@ -1,5 +1,7 @@
 # Release readiness: Syllorbit 1.0.0
 
+> This page describes 1.0.0. For 1.4.0 see [release-1.4.md](release-1.4.md).
+
 Date: 9 December 2026.
 
 ## Verdict

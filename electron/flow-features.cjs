@@ -18,7 +18,7 @@ function languageLabel(code) {
 
 function createFlowFeatures(deps) {
   const {
-    globalShortcut, readContext, sendUndo, textInserter, pipeline, getSettings, updateSettings,
+    globalShortcut, readContext, sendUndo, textInserter, writing = null, pipeline, getSettings, updateSettings,
     getHistory, scratchpad, rewrite, captureSelection, indicator, notify, sendToRenderer,
     sendRecordingCommand, showScratchpad, diagnostic = () => {}, setTimeoutFn = setTimeout, clearTimeoutFn = clearTimeout, now = () => Date.now(),
   } = deps;
@@ -46,6 +46,8 @@ function createFlowFeatures(deps) {
     if (capturing === run) { screenContext = value; capturing = null; }
     return value;
   }
+
+  let fullNoticeShown = false;
 
   function takeScreenContext() {
     const value = screenContext;
@@ -95,7 +97,13 @@ function createFlowFeatures(deps) {
       added.push({ from, to });
     }
     if (!added.length) return [];
-    const next = await updateSettings({ vocabulary: vocabulary.slice(-200), replacements: replacements.slice(-200), learnedWords: learned.slice(0, 50) });
+    // A full dictionary never drops one of the user's own words to learn another.
+    if (vocabulary.length > 200 || replacements.length > 200) {
+      diagnostic('dictionary.full', 'warn', { words: prefs.vocabulary.length, replacements: prefs.replacements.length });
+      if (!fullNoticeShown) { fullNoticeShown = true; notify({ title: 'Your dictionary is full', body: 'Remove a few words in Dictionary so Syllorbit can learn new ones.' }); }
+      return [];
+    }
+    const next = await updateSettings({ vocabulary, replacements, learnedWords: learned.slice(0, 50) });
     settingsCache = next;
     sendToRenderer('flow:event', { type: 'learned', words: added, settings: next });
     return added;
@@ -155,9 +163,15 @@ function createFlowFeatures(deps) {
       notify({ title: 'Nothing to undo', body: 'The last insertion was not edited by AI.' });
       return { undone: false };
     }
+    // Undo is a keystroke for whatever is in front, so it is only sent to the
+    // field that received the text.
+    if (writing && !(await writing.stillAtLast())) {
+      notify({ title: 'Go back to the text first', body: 'Undo works in the field where the text was pasted.' });
+      return { undone: false };
+    }
     await sendUndo();
     await new Promise(resolve => setTimeoutFn(resolve, 180));
-    await textInserter.insert(last.original);
+    if (writing) { if (!(await writing.deliverHere(last.original)).inserted) return { undone: false }; } else await textInserter.insert(last.original);
     pipeline.rememberText(last.original);
     pipeline.clearUnpolished();
     diagnostic('dictation.undo-ai-edit', 'info', { result: 'success' });
@@ -185,7 +199,7 @@ function createFlowFeatures(deps) {
       }
       try { indicator.setMode('processing'); } catch { /* indicator optional */ }
       const result = await runTransform(id, selection.text, selection.context);
-      await textInserter.insert(result.text);
+      const placed = writing ? await writing.deliver(result.text, selection.target ?? null) : await textInserter.insert(result.text);
       pipeline.rememberText(result.text);
       pipeline.setUnpolished?.({ polished: result.text, original: selection.text });
       try {
@@ -193,7 +207,7 @@ function createFlowFeatures(deps) {
       } catch { /* history is best effort */ }
       sendToRenderer('flow:event', { type: 'history-changed' });
       diagnostic('transform.applied', 'info', { transform: result.transform.id });
-      return { inserted: true, text: result.text };
+      return { ...placed, text: result.text };
     } catch (error) {
       notify({ title: 'Transform failed', body: String(error?.message || error).slice(0, 180) });
       diagnostic('transform.failed', 'warn', { code: String(error?.message || 'error').slice(0, 120) });

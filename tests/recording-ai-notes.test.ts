@@ -34,7 +34,7 @@ describe('AI notes for any recording', () => {
 
   it('answers questions about what happened in the recording with timestamps', async () => {
     const { fetcher, body } = capture();
-    expect(await createMeetingNotesAI({ providers, fetcher }).ask('p1', podcast, 'What did the guest say about rice?')).toEqual({ text: 'Answer.' });
+    expect(await createMeetingNotesAI({ providers, fetcher }).ask('p1', podcast, 'What did the guest say about rice?')).toMatchObject({ text: 'Answer.' });
     const request = body().messages[1].content as string;
     expect(request).toMatch(/what happened or what was said/);
     expect(request).toContain('[mm:ss]');

@@ -28,7 +28,8 @@ describe('Electron renderer content security policies', () => {
     expect(html).toMatch(/\.bar\s*\{[^}]*display:\s*flex/);
     expect(html).not.toMatch(/data-hovered="true"\]\s*\{\s*width:\s*112px/);
     expect(html).toMatch(/data-mode="resting"\]\[data-hovered="false"\]\s*\{[^}]*width:\s*46px[^}]*height:\s*14px/);
-    expect(html).toMatch(/\.bar\[data-mode="processing"\]\s*\{[^}]*width:\s*46px[^}]*height:\s*14px/);
+    // One quiet pill for "Finishing" and for the result, always inside its window.
+    expect(html).toMatch(/\.bar\[data-mode="processing"\], \.bar\[data-mode="done"\]\s*\{[^}]*width:\s*100%[^}]*height:\s*26px/);
     expect(html).toMatch(/data-mode="resting"\]\[data-hovered="true"\]\s*\{[^}]*width:\s*176px/);
     expect(html).toMatch(/data-mode="recording"\]\[data-speaking="true"\] \.wave i\s*\{[^}]*animation:\s*voice-wave/);
     expect(html).not.toMatch(/idle-wave|process-wave/);

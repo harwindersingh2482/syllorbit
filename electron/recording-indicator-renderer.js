@@ -13,11 +13,16 @@ const cancel = document.getElementById('cancel');
 // Elapsed recording time; optional so older overlay markup keeps working.
 const timer = document.getElementById('timer') || null;
 let recordingSince = 0;
+// The state in words; optional so older overlay markup keeps working.
+const say = document.getElementById('say') || null;
+let heardVoice = false;
+let loudest = 0;
 // The card above the bar; optional so older overlay markup keeps working.
 const card = document.getElementById('prompt') || null;
 const cardTitle = document.getElementById('prompt-title') || null;
 const cardBody = document.getElementById('prompt-body') || null;
 const cardAccept = document.getElementById('prompt-accept') || null;
+const cardOther = document.getElementById('prompt-other') || null;
 const cardDismiss = document.getElementById('prompt-dismiss') || null;
 
 // A resting silhouette (taller in the middle) that live microphone levels
@@ -38,7 +43,8 @@ let speaking = false;
 function render(payload = {}) {
   currentMode = payload.mode || currentMode;
   const hovered = Boolean(payload.hovered);
-  bar.dataset.mode = currentMode;
+  const result = typeof payload.say === 'string' ? payload.say : '';
+  bar.dataset.mode = result ? 'done' : currentMode;
   bar.dataset.theme = 'dark';
   bar.dataset.hovered = String(hovered);
   if (card && 'prompt' in payload) {
@@ -50,6 +56,8 @@ function render(payload = {}) {
       if (cardTitle) cardTitle.textContent = prompt.title;
       if (cardBody) { cardBody.textContent = prompt.body || ''; cardBody.hidden = !prompt.body; }
       if (cardAccept) { cardAccept.textContent = prompt.accept || ''; cardAccept.hidden = !prompt.accept; }
+      if (cardOther) { cardOther.textContent = prompt.other || ''; cardOther.hidden = !prompt.other; }
+      card.dataset.choices = prompt.other ? 'two' : 'one';
     }
   }
   const resting = currentMode === 'resting';
@@ -78,7 +86,15 @@ function render(payload = {}) {
   bar.dataset.lang = String(Boolean(lang) && resting && hovered && Boolean(languageLabel));
   stop.hidden = !active;
   cancel.hidden = !active;
-  wave.hidden = !active;
+  // Until a voice is heard there is no wave to draw, so the bar says it is listening.
+  if (!active) { heardVoice = false; loudest = 0; } else if (speaking) heardVoice = true;
+  loudest = Math.max(loudest, active ? inputLevel : 0);
+  // Even a quiet room makes a little noise; a muted or dead microphone makes none.
+  const dead = active && recordingSince > 0 && Date.now() - recordingSince > 3000 && loudest < 0.003;
+  const words = result || (currentMode === 'processing' ? 'Finishing' : active && !heardVoice ? (dead ? 'No sound' : 'Listening') : '');
+  bar.dataset.dead = String(dead);
+  if (say) { say.hidden = !words; if (say.textContent !== words) say.textContent = words; }
+  wave.hidden = !active || Boolean(say && words);
   if (timer) {
     if (active && !recordingSince) recordingSince = Date.now();
     if (!active) recordingSince = 0;
@@ -115,6 +131,7 @@ stop.addEventListener('click', () => window.recordingIndicator.stop());
 cancel.addEventListener('click', () => window.recordingIndicator.cancel());
 if (lang && typeof window.recordingIndicator.language === 'function') lang.addEventListener('click', () => window.recordingIndicator.language());
 if (cardAccept && typeof window.recordingIndicator.promptAccept === 'function') cardAccept.addEventListener('click', () => window.recordingIndicator.promptAccept());
+if (cardOther && typeof window.recordingIndicator.promptOther === 'function') cardOther.addEventListener('click', () => window.recordingIndicator.promptOther());
 if (cardDismiss && typeof window.recordingIndicator.promptDismiss === 'function') cardDismiss.addEventListener('click', () => window.recordingIndicator.promptDismiss());
 // Right-click anywhere on the bar opens its menu.
 bar.addEventListener('contextmenu', event => {

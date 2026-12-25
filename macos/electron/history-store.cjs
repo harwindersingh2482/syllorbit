@@ -12,7 +12,7 @@ function createHistoryStore(filePath, io) {
     try { rows = JSON.parse(raw); }
     catch { throw new Error('Transcription history file is corrupt; it was left unchanged'); }
     if (!Array.isArray(rows)) throw new Error('Transcription history has an invalid format');
-    return rows.filter(row => row && typeof row.id === 'string' && typeof row.text === 'string').slice(-1000);
+    return rows.filter(row => row && typeof row.id === 'string' && typeof row.text === 'string');
   }
 
   async function write(rows) {
@@ -67,7 +67,8 @@ function createHistoryStore(filePath, io) {
           for (const key of ['pausesHeard', 'breaks', 'reverted', 'confidence', 'sttMs', 'editMs']) if (Number.isFinite(quality[key]) && quality[key] >= 0) safe[key] = Math.min(600000, Math.round(quality[key] * 100) / 100);
           if (Object.keys(safe).length) row.quality = safe;
         }
-        await write([...rows, row].slice(-1000));
+        // Entries leave only by the user's retention setting or by deleting them.
+        await write([...rows, row]);
         return row;
       });
     },

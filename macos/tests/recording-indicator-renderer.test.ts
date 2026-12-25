@@ -62,4 +62,35 @@ describe('floating indicator renderer states', () => {
     expect(elements.get('stop')!.hidden).toBe(true);
     expect(elements.get('cancel')!.hidden).toBe(true);
   });
+
+  it('says what is happening in words: Listening, Finishing, then the result', () => {
+    const elements = new Map(['bar', 'wave', 'say', 'start', 'ask-ai', 'stop', 'cancel'].map(id => [id, { ...createElement(), textContent: '' }]));
+    let render: (payload: Record<string, unknown>) => void = () => undefined;
+    const window = { recordingIndicator: { onUpdate: (callback: typeof render) => { render = callback; }, start: vi.fn(), askAI: vi.fn(), stop: vi.fn(), cancel: vi.fn() } };
+    vm.runInNewContext(readFileSync(resolve(__dirname, '../electron/recording-indicator-renderer.js'), 'utf8'), { document: { getElementById: (id: string) => elements.get(id), createElement, body: { dataset: {} } }, window });
+    const say = elements.get('say')!, wave = elements.get('wave')!;
+    render({ mode: 'recording', level: 0 });
+    expect([say.hidden, say.textContent, wave.hidden]).toEqual([false, 'Listening', true]);
+    for (let i = 0; i < 4; i++) render({ mode: 'recording', level: 0.2 });
+    expect([say.hidden, wave.hidden]).toEqual([true, false]);
+    render({ mode: 'processing', level: 0 });
+    expect(say.textContent).toBe('Finishing');
+    render({ mode: 'processing', level: 0, say: 'Paste requested in Notepad' });
+    expect([say.textContent, elements.get('bar')!.dataset.mode]).toEqual(['Paste requested in Notepad', 'done']);
+    render({ mode: 'resting', level: 0 });
+    expect(say.hidden).toBe(true);
+  });
+
+  it('says so when the microphone gives no sound at all', () => {
+    let time = 1000;
+    const elements = new Map(['bar', 'wave', 'say', 'timer', 'start', 'ask-ai', 'stop', 'cancel'].map(id => [id, { ...createElement(), textContent: '' }]));
+    let render: (payload: Record<string, unknown>) => void = () => undefined;
+    const window = { recordingIndicator: { onUpdate: (callback: typeof render) => { render = callback; }, start: vi.fn(), askAI: vi.fn(), stop: vi.fn(), cancel: vi.fn() } };
+    vm.runInNewContext(readFileSync(resolve(__dirname, '../electron/recording-indicator-renderer.js'), 'utf8'), { document: { getElementById: (id: string) => elements.get(id), createElement, body: { dataset: {} } }, window, Date: { now: () => time } });
+    const words = () => elements.get('say')!.textContent;
+    render({ mode: 'recording', level: 0 }); time += 3500; render({ mode: 'recording', level: 0 });
+    expect(words()).toBe('No sound');
+    render({ mode: 'recording', level: 0.02 });
+    expect(words()).toBe('Listening');
+  });
 });

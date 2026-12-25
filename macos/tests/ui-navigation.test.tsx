@@ -3,6 +3,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/ui/App';
+import { SETTINGS_INDEX, searchSettings } from '../src/ui/settings-search';
+import { meetingFlow } from './support/meeting-flow';
 
 describe('separate application pages', () => {
   let root: Root;
@@ -17,7 +19,7 @@ describe('separate application pages', () => {
       getSettings: vi.fn(async () => ({ shortcut: 'CapsLock', shortcutMode: 'hold', language: 'auto', formatting: 'raw', theme: 'light', vocabulary: [], personalInstructions: '', saveRecordings: true, aiCommandShortcutEnabled: false, aiCommandSilenceSeconds: 3, spokenEmojisEnabled: true, launchAtLogin: false, closeToTray: true, showFloatingBarAtRest: false, muteSystemAudioWhileRecording: true })),
       updateSettings: vi.fn(async (patch: Record<string, unknown>) => ({ shortcut: 'CapsLock', shortcutMode: 'hold', language: 'auto', formatting: 'raw', theme: 'light', vocabulary: [], personalInstructions: '', saveRecordings: true, aiCommandShortcutEnabled: false, aiCommandSilenceSeconds: 3, spokenEmojisEnabled: true, launchAtLogin: false, closeToTray: true, showFloatingBarAtRest: false, muteSystemAudioWhileRecording: true, ...patch })),
       listRecordings: vi.fn(async () => []), listHistory: vi.fn(async () => []), clearHistory: vi.fn(async () => ({ cleared: true, count: 2 })), clearRecordings: vi.fn(async () => ({ cleared: true, count: 1 })), importAudio: vi.fn(async () => ({ saved: true, name: 'sample.wav', path: 'sample.wav', bytes: 100 })), listProviders: vi.fn(async () => []),
-      enableMeetingCapture: vi.fn(async (enabled: boolean) => ({ enabled })), pauseShortcutsForMeeting: vi.fn(async (paused: boolean) => ({ paused })), listMeetingNotes: vi.fn(async () => []), createMeetingNote: vi.fn(async (title: string) => ({ id: 'note-1', title, createdAt: '', updatedAt: '', status: 'draft', durationSeconds: 0, recordingPath: '', model: '', language: '', transcript: '', thoughts: '', summary: '', summaryType: 'concise', chat: [] })), updateMeetingNote: vi.fn(async (_id: string, patch: Record<string, unknown>) => ({ id: 'note-1', title: 'Test note', createdAt: '', updatedAt: '', status: 'draft', durationSeconds: 0, recordingPath: '', model: '', language: '', transcript: '', thoughts: '', summary: '', summaryType: 'concise', chat: [], ...patch })), deleteMeetingNote: vi.fn(async () => ({ deleted: true })), generateMeetingSummary: vi.fn(), askMeetingNote: vi.fn(),
+      ...meetingFlow().flow,
       onTranscriptionProgress: vi.fn(() => () => undefined), onShortcutEvent: vi.fn(() => () => undefined), onRecordingCommand: vi.fn(() => () => undefined),
       onAppNavigate: vi.fn(() => () => undefined),
       setRecordingElapsed: vi.fn(async () => ({ seconds: 0 })), setRecordingLevel: vi.fn(async () => ({ level: 0 })), setIndicatorState: vi.fn(async (state: string) => ({ state })),
@@ -29,10 +31,15 @@ describe('separate application pages', () => {
     await act(async () => { root.render(<App />); await Promise.resolve(); });
   });
 
-  // Secondary pages live under "More"; open it when the page is not in the primary navigation.
+  const press = (selector: string) => act(async () => { (container.querySelector(selector) as HTMLButtonElement).click(); await Promise.resolve(); });
+  // History and recordings are filters of the Library; other pages open from Tools.
   const openPage = async (label: string) => {
-    if (!container.querySelector(`nav button[aria-label="${label}"]`)) await act(async () => { (container.querySelector('nav button[aria-label="More"]') as HTMLButtonElement).click(); });
-    await act(async () => { (container.querySelector(`nav button[aria-label="${label}"]`) as HTMLButtonElement).click(); });
+    const filter = ({ History: 'Dictations', Recordings: 'Audio' } as Record<string, string>)[label];
+    if (filter) { await press('nav button[aria-label="Library"]'); const choice = Array.from(container.querySelectorAll('.library-filters button')).find(item => item.textContent === filter) as HTMLButtonElement; await act(async () => { choice.click(); }); return; }
+    if (container.querySelector(`nav button[aria-label="${label}"]`)) { await press(`nav button[aria-label="${label}"]`); return; }
+    await press('nav button[aria-label="Tools"]');
+    const tool = Array.from(container.querySelectorAll('.tool-open')).find(item => item.querySelector('strong')?.textContent === label) as HTMLButtonElement;
+    await act(async () => { tool.click(); });
   };
   const openSettings = async (tab: string) => {
     await openPage('Settings');
@@ -46,19 +53,21 @@ describe('separate application pages', () => {
 
   it('shows only the selected page content and marks the active navigation tab', async () => {
     expect(container.textContent).toContain('Dictate anywhere');
-    expect(container.textContent).toContain('recording starts immediately');
-    expect(container.textContent).not.toContain('Hold Caps Lock for 2 seconds');
+    // The shortcut is said once, in the sentence that explains it.
+    expect(container.querySelector('.app-content')!.textContent!.match(/Right Option/g)).toHaveLength(1);
+    expect(container.querySelector('.stats-strip')).toBeNull();
+    expect(Array.from(container.querySelectorAll('nav button')).map(item => item.textContent)).toEqual(['Home', 'Meetings', 'Library', 'Tools', 'Settings']);
     expect(container.textContent).not.toContain('Transcription history');
     await openPage('Recordings');
     expect(container.textContent).toContain('Your recordings');
     expect(container.textContent).not.toContain('Dictate anywhere');
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toContain('Recordings');
+    expect(container.querySelector('[aria-current="page"]')?.textContent).toContain('Library');
   });
 
   it('adds a separate Meeting notes page without moving settings into another page', async () => {
     await openPage('Meetings');
     expect(container.querySelector('[aria-label="Meeting notes"]')?.hasAttribute('hidden')).toBe(false);
-    expect(container.textContent).toContain('Capture a conversation. Keep the details.');
+    expect(container.textContent).toContain('Record it once. Find it again.');
     expect(container.querySelector('[aria-current="page"]')?.textContent).toContain('Meetings');
     expect(container.querySelector('[aria-label="AI providers"]')).toBeNull();
   });
@@ -127,7 +136,7 @@ describe('separate application pages', () => {
         await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
         expect(container.querySelector('.dictate-card')?.getAttribute('data-motion')).toBe(state === 'visible' ? 'running' : 'paused');
       }
-      await act(async () => { (container.querySelector('button[aria-label="History"]') as HTMLButtonElement).click(); });
+      await act(async () => { (container.querySelector('button[aria-label="Library"]') as HTMLButtonElement).click(); });
       expect(container.querySelector('.dictate-card')).toBeNull();
     } finally { visibility.mockRestore(); }
   });
@@ -140,7 +149,8 @@ describe('separate application pages', () => {
 
   it('asks before clearing transcript history only and explains what stays', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await act(async () => { (container.querySelector('button[aria-label="History"]') as HTMLButtonElement).click(); });
+    await act(async () => { (container.querySelector('button[aria-label="Library"]') as HTMLButtonElement).click(); });
+    await openPage('History');
     const clearButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Clear history'));
     expect(clearButton).toBeDefined();
     await act(async () => { clearButton?.click(); await Promise.resolve(); });
@@ -152,7 +162,8 @@ describe('separate application pages', () => {
 
   it('leaves transcript history untouched when clear is cancelled', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await act(async () => { (container.querySelector('button[aria-label="History"]') as HTMLButtonElement).click(); });
+    await act(async () => { (container.querySelector('button[aria-label="Library"]') as HTMLButtonElement).click(); });
+    await openPage('History');
     const clearButton = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Clear history'));
     await act(async () => { clearButton?.click(); await Promise.resolve(); });
     expect((window as typeof window & { flow: { clearHistory: ReturnType<typeof vi.fn> } }).flow.clearHistory).not.toHaveBeenCalled();
@@ -187,5 +198,30 @@ describe('separate application pages', () => {
     const importAudio = (window as typeof window & { flow: { importAudio: ReturnType<typeof vi.fn> } }).flow.importAudio;
     expect(importAudio).toHaveBeenCalledOnce();
     expect(importAudio.mock.calls[0][1]).toBe('speech.wav');
+  });
+
+  it('finds settings by everyday words, and every result leads to a real control', async () => {
+    expect(searchSettings('mic')[0]).toMatchObject({ name: 'Microphone', tab: 'audio' });
+    expect(searchSettings('paste').map(item => item.name)).toContain('Paste last dictation shortcut');
+    expect(searchSettings('offline').map(item => item.name)).toContain('Keep everything local');
+    const missing: string[] = [];
+    const tabs = { general: 'General', dictation: 'Dictation', audio: 'Audio', shortcuts: 'Shortcuts', providers: 'AI Providers', privacy: 'Privacy and Security', data: 'Data Management', advanced: 'Advanced', about: 'About' };
+    for (const item of SETTINGS_INDEX) { await openSettings(tabs[item.tab]); if (item.control && !container.querySelector(`[role="tabpanel"] [aria-label="${item.control}"]`)) missing.push(item.name); }
+    // The cloud and local choices each hide the other's controls.
+    expect(missing).toEqual([]);
+  });
+
+  it('shows where speech, writing and storage happen, and can keep everything local', async () => {
+    await openSettings('General');
+    for (const text of ['Speech processing: this computer', 'Writing and notes AI: off', 'Storage: this computer']) expect(container.textContent).toContain(text);
+    await press('[aria-label="Keep everything local"]');
+    expect((window as unknown as { flow: { updateSettings: ReturnType<typeof vi.fn> } }).flow.updateSettings).toHaveBeenCalledWith({ keepEverythingLocal: true });
+    expect(container.textContent).toContain('Everything stays on this computer');
+  });
+
+  it('pins a tool to the menu', async () => {
+    await press('nav button[aria-label="Tools"]');
+    await press('[aria-label="Pin Dictionary"]');
+    expect(Array.from(container.querySelectorAll('nav button')).map(item => item.textContent)).toEqual(['Home', 'Meetings', 'Library', 'Tools', 'Dictionary', 'Settings']);
   });
 });

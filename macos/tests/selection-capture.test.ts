@@ -11,8 +11,9 @@ function fakeClipboard(initial: Record<string, string>) {
   return {
     formats,
     availableFormats: () => [...formats.keys()],
-    readBuffer: (format: string) => formats.get(format) ?? Buffer.alloc(0),
-    writeBuffer: (format: string, value: Buffer) => { formats.set(format, Buffer.from(value)); },
+    readHTML: () => formats.get('text/html')?.toString() ?? '', readRTF: () => '', readImage: () => ({ isEmpty: () => true }),
+    // One write replaces everything, as on a real clipboard.
+    write: (data: { text?: string; html?: string }) => { formats.clear(); if (data.text) formats.set('text/plain', Buffer.from(data.text)); if (data.html) formats.set('text/html', Buffer.from(data.html)); },
     clear: () => formats.clear(),
     writeText: (text: string) => { formats.clear(); formats.set('text/plain', Buffer.from(text)); },
     readText: () => formats.get('text/plain')?.toString() ?? '',

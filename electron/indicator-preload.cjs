@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('recordingIndicator', Object.freeze({
   snap: () => ipcRenderer.send('recording:indicator-action', 'snap'),
   menu: () => ipcRenderer.send('recording:indicator-action', 'menu'),
   promptAccept: () => ipcRenderer.send('recording:indicator-action', 'prompt-accept'),
+  promptOther: () => ipcRenderer.send('recording:indicator-action', 'prompt-other'),
   promptDismiss: () => ipcRenderer.send('recording:indicator-action', 'prompt-dismiss'),
   onUpdate: callback => {
     if (typeof callback !== 'function') throw new Error('Invalid indicator callback');

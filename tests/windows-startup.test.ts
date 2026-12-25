@@ -18,10 +18,11 @@ describe('Windows background startup', () => {
     expect(setLoginItemSettings).toHaveBeenLastCalledWith({ openAtLogin: false, args: [] });
   });
 
-  it('never registers a development run to start at sign-in, and removes its entry', () => {
+  it('leaves the installed app\'s sign-in entry alone in a development run', () => {
     const setLoginItemSettings = vi.fn();
-    configureWindowsLogin({ app: { isPackaged: false, getAppPath: () => 'C:\Harvionyx', setLoginItemSettings }, settings: { launchAtLogin: true }, platform: 'win32' });
-    expect(setLoginItemSettings).toHaveBeenCalledWith({ openAtLogin: false, args: [] });
+    for (const launchAtLogin of [true, false]) expect(configureWindowsLogin({ app: { isPackaged: false, setLoginItemSettings }, settings: { launchAtLogin }, platform: 'win32' })).toBe(false);
+    expect(configureWindowsLogin({ app: { isPackaged: true, setLoginItemSettings }, settings: { launchAtLogin: false }, platform: 'win32', testing: true })).toBe(false);
+    expect(setLoginItemSettings).not.toHaveBeenCalled();
   });
 
   it('keeps the window hidden when the sign-in entry starts a second copy', () => {

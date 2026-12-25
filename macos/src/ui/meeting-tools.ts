@@ -1,44 +1,24 @@
 // Small, pure helpers for the meeting notes page, kept apart so they can be tested.
 
-export type EnergySample = { t: number; mic: number; pc: number };
-export type Segment = { start: number; end: number; text: string; speaker?: 'You' | 'Others' };
+export type Segment = { start: number; end: number; text: string; speaker?: string };
 
-/**
- * Guesses who spoke each segment from the loudness of the two inputs while it
- * was recorded: the microphone is "You", the PC audio is everyone else. When
- * neither side clearly dominates, the previous speaker is kept.
- */
-export function labelSpeakers(segments: Segment[], timeline: EnergySample[], ratio = 1.4): Segment[] {
-  if (!timeline.length || !timeline.some(sample => sample.pc > 0.02)) return segments;
-  let previous: Segment['speaker'];
-  let cursor = 0;
-  return segments.map(segment => {
-    while (cursor < timeline.length && timeline[cursor].t < segment.start) cursor++;
-    let mic = 0, pc = 0, count = 0;
-    for (let index = cursor; index < timeline.length && timeline[index].t <= Math.max(segment.end, segment.start + 0.4); index++) { mic += timeline[index].mic; pc += timeline[index].pc; count++; }
-    let speaker = previous;
-    if (count) {
-      mic /= count; pc /= count;
-      if (mic > 0.02 && mic > pc * ratio) speaker = 'You';
-      else if (pc > 0.02 && pc > mic * ratio) speaker = 'Others';
-    }
-    previous = speaker;
-    return speaker ? { ...segment, speaker } : segment;
-  });
-}
+type TranscriptionLike = { text: string; segments?: Segment[] };
 
-/** Reads "[mm:ss]" or "[h:mm:ss]" into seconds. */
-export function parseStamp(value: string): number | null {
-  const match = /^\[?(?:(\d+):)?(\d{1,2}):(\d{2})\]?$/.exec(value.trim());
-  if (!match) return null;
-  return Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]);
-}
-
-/** Splits a transcript line into its timestamp, speaker label and text. */
-export function parseTranscriptLine(line: string): { seconds: number | null; stamp: string; speaker: string; text: string } {
-  const match = /^\[((?:\d+:)?\d{1,2}:\d{2})\]\s*(?:(You|Others):\s*)?(.*)$/.exec(line);
-  if (!match) return { seconds: null, stamp: '', speaker: '', text: line };
-  return { seconds: parseStamp(match[1]), stamp: match[1], speaker: match[2] || '', text: match[3] };
+/** Turns segment timings into readable "[mm:ss] text" lines, grouping short segments. */
+export function formatMeetingTranscript(result: TranscriptionLike, offsetSeconds = 0): string {
+  const segments = Array.isArray(result.segments) ? result.segments.filter(item => item && typeof item.text === 'string' && item.text.trim() && Number.isFinite(item.start)) : [];
+  if (!segments.length) return result.text.trim();
+  const lines: string[] = [];
+  let current: { start: number; text: string } | null = null;
+  const flush = (item: { start: number; text: string }) => lines.push(`[${stampOf(item.start + offsetSeconds)}] ${item.text}`);
+  for (const segment of segments) {
+    if (!current) { current = { start: segment.start, text: segment.text.trim() }; continue; }
+    const sentenceEnded = /[.!?]$/.test(current.text);
+    if (segment.start - current.start >= 30 || (sentenceEnded && current.text.length > 220)) { flush(current); current = { start: segment.start, text: segment.text.trim() }; }
+    else current.text = `${current.text} ${segment.text.trim()}`;
+  }
+  if (current) flush(current);
+  return lines.join('\n');
 }
 
 /** The live preview favours a small, fast model; the final pass uses the chosen one. */

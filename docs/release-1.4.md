@@ -1,0 +1,165 @@
+# Syllorbit 1.4: what changed and how it was checked
+
+Date: 25 December 2026. This is the handover for the 1.4 upgrade: what was done for each requirement, which test shows it, how to go back, and what nobody has checked yet.
+
+Three words are used on purpose:
+
+- **Tested**: a check ran and passed on this Windows computer.
+- **Not verified**: the code is there, but the check needs hardware, people or a system that was not available.
+- **Deferred**: not built.
+
+## Requirements and tests
+
+### Your data
+
+| Requirement | State | Where | Check |
+| --- | --- | --- | --- |
+| No silent limit of 500 notes; long transcripts and many marks | Tested | `electron/meeting-notes-store.cjs` | `tests/meeting-notes-store.test.ts` (501 and 5,000 notes, a 4-hour transcript, more than 200 marks) |
+| No silent limit of dictation history | Tested | `electron/history-store.cjs` | 1,001 rows |
+| Recording is on disk while it runs; recovery after a crash | Tested | `electron/meeting-journal.cjs`, `src/audio/recording-writer.ts` | `tests/meeting-capture.e2e.cjs` ends the real app during a recording, then recovers, continues, transcribes and plays it |
+| Damaged part, full disk, failed finish | Tested with simulated failures | same | journal unit tests |
+| Parts of one meeting share one timeline | Tested | `electron/meeting-model.cjs` | unit tests; end-to-end playback in both parts |
+| A 1.3.0 profile opens unchanged, and can be restored | Tested | `electron/meeting-notes-store.cjs` | `tests/upgrade-from-1.3.test.ts`, `tests/packaged.e2e.cjs` |
+| Dictation goes to the field where it started, or becomes a draft; never into a password field unasked | Tested | `electron/writing-target.cjs` | `tests/writing-target.test.ts`, `tests/paste-target.e2e.cjs` |
+| The clipboard is put back after a paste | Tested | `native/ClipboardKeeper.cs`, `electron/text-inserter.cjs` | `tests/clipboard.e2e.cjs` on the real Windows clipboard |
+
+### Privacy
+
+| Requirement | State | Check |
+| --- | --- | --- |
+| Words read from the screen never go to an online speech service | Tested | `tests/regression-probe.cjs`, `tests/dictation-pipeline.test.ts` |
+| "Keep everything local" stops every online speech and AI request, also after a local failure | Tested | `electron/local-only.cjs`, `tests/writing-target.test.ts` |
+| No matching evidence means no AI request | Tested | `tests/meeting-notes-ai.test.ts` |
+| Share summary leaves out private notes, questions and transcript | Tested | `tests/meeting-notes-export.test.ts` |
+| Metrics hold no text, audio, keys, file names or window titles | Tested | diagnostics tests |
+| Windows, frames and inputs of every request are checked | Tested | `tests/renderer-security.test.ts`, `tests/mac-copy.test.ts` |
+
+### Accuracy
+
+| Requirement | State | Check |
+| --- | --- | --- |
+| `n8n` and "an eight", a file path in code mode, "Do not send ₹15,000. Make that ₹1,500" | Tested | `tests/dictation-acceptance.test.ts` |
+| Decisions and tasks need a sentence from the meeting; no invented owner or date | Tested with made-up answers | `tests/meeting-notes-ai.test.ts`, `electron/meeting-evidence.cjs` |
+| Known line in the first five results for at least 95% of questions | Tested on 1,000 made-up meetings | `tests/passage-index.test.ts` |
+| English-only models are not used for other languages | Tested | `tests/dictation-acceptance.test.ts` |
+| Speech models: exact revision, size, checksum, trial run, safe removal | Tested, with one real download | `python/test_model_install.py` |
+| Fewer manual corrections on real speech, per language | **Not verified** | needs a consented recording set |
+| Second decoding of only the uncertain part | **Deferred** | review marks exist; there is no measured benefit yet |
+
+### Easier to use
+
+| Requirement | State | Check |
+| --- | --- | --- |
+| Home, Meetings, Library, Tools, Settings; practice field; settings search | Tested | `tests/home-dictation.test.tsx`, `tests/ui-navigation.test.tsx` |
+| Five-step setup | Tested | `tests/setup-wizard.test.tsx`, `SETUP=1 node tests/screens.e2e.cjs` |
+| Light and dark at 100, 125, 150 and 200%, narrow window, high contrast, WCAG A and AA scan, keyboard order on Home | Tested | `tests/screens.e2e.cjs` |
+| Screen reader used by a person; five first-time users | **Not verified** | needs people |
+
+Later work that was left out on purpose: folders, recipes, live catch-up, multilingual recaps, separating speakers by voice, calendar, slide capture, external access and other platforms.
+
+## Defects found while testing, and fixed
+
+1. **The clipboard was left empty after a dictation.** Present in 1.3.0. The old unit tests used a clipboard that does not behave like the real one.
+2. "Model downloaded and verified" was shown although only the presence of the files was checked.
+3. Recovering a meeting right after start-up asked for a model that was already there.
+4. White text on the main buttons was too faint (3.2 to 3.9 to 1; now at least 4.6 to 1).
+5. A packaged build started with a test profile could change the installed app's start-with-Windows entry.
+6. Dictation could type into a password field, where nobody can see it.
+7. When another program took the front in the way launchers do, Electron still called Syllorbit's window focused. Dictation could then be typed into a different field than the one it started in. Now the system decides which program is in front.
+8. On the meeting page, several fields and buttons had lost their style and were white boxes in the dark theme. `tests/screens.e2e.cjs` now reports any control without a style.
+9. Searching a very large library was slower than needed (typical search 41 ms, now 12 ms, same results).
+
+## Measurements
+
+Computer: Intel i7-12700H, 16 GB memory, NVIDIA RTX 3070 Ti Laptop (not used: the test ran on the processor), Windows 11, plugged in. Speech model: Base. Text: `tests/fixtures/known-speech.wav`, 7.2 seconds, a synthetic voice.
+
+**Same text cases through 1.3.0 and 1.4.0** (`node scripts/bench/offline-compare.cjs`, no AI, 136 cases). No output changed:
+
+| Cases | 1.3.0 | 1.4.0 |
+| --- | --- | --- |
+| Misheard names, reported by users | 3 of 7 | 3 of 7 |
+| Misheard names, unseen | 8 of 11 | 8 of 11 |
+| Names that must be left alone | 8 of 8 | 8 of 8 |
+| Spoken corrections applied | 65 of 65 | 65 of 65 |
+| Sentences that must be left alone | 45 of 45 | 45 of 45 |
+| Time per case, median | 0.2 ms | 0.2 ms |
+
+So 1.4 does not recognise words better than 1.3. It uses the same speech engine. What improved is safety, checking and recovery.
+
+**1.4.0 packaged app, only measured for 1.4.0:**
+
+| What | Result |
+| --- | --- |
+| Speech to text, warm, 7.2-second clip, 20 to 30 runs | median 1.2 to 1.3 s, 95th percentile 1.2 to 1.3 s; in one quiet run median 1.8 s and 2.2 s, cause not found |
+| Speech to text, first time after start | 4.6 to 7.0 s |
+| Stop to text in another program, 8-second dictation | 2.5 to 3.5 s; first time 7 to 8 s |
+| Extra time to hold the clipboard | about 65 ms |
+| Audio on disk when the app was ended after about 10 s of recording | 10 s recovered |
+| Connections to other computers during the test | none |
+
+The brief's goal of 2 seconds is for a graphics card. That was not measured.
+
+In one of about 60 runs, on a heavily loaded computer, the paragraph break between the two sentences was missing. The words were the same.
+
+## Commands and results
+
+Run on 25 December 2026 on the final code.
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run --root .` (in four parts, both copies) | 1,721 passed |
+| `node --test tests/updater.node.cjs` | 19 passed |
+| `python -m unittest discover -p "test_*.py"` in `python` | 25 passed |
+| `npx tsc --noEmit -p .` here and in `macos` | clean |
+| `node tests/regression-probe.cjs` (the ten questions of the review) | no gaps |
+| `electron tests/clipboard.e2e.cjs` | passed |
+| `node tests/packaged.e2e.cjs` | passed |
+| `node tests/paste-target.e2e.cjs` | passed: 3 of 3 arrived once in the right field, clipboard put back; moved to another field and password field: nothing typed, draft kept |
+| `node tests/screens.e2e.cjs` (light, dark, 125 to 200% zoom, narrow, high contrast, setup) | no problems found |
+| `node tests/meeting-capture.e2e.cjs` (ends the app during a recording) | passed, all sound recovered |
+
+Before the work started: 6 of 1,471 tests failed, and the review's ten questions showed 8 gaps.
+
+Every setting value that 1.3.0 accepts (497 tried) also opens in 1.4.0.
+
+Pictures of the new screens are in [screenshots/1.4](screenshots/1.4).
+
+## Files
+
+| File in `release` | Size | SHA-256 |
+| --- | --- | --- |
+| `Syllorbit-1.4.0-Setup.exe` (for new installs) | 238,664,915 bytes | `f3019d2389ec03e0afb5e774a4420ef2b4acf419ad567172b6569934877ef349` |
+| `Syllorbit-1.4.0-x64-Setup.exe` (for the in-app update) | 238,471,355 bytes | `e6e6542200620706060e0d2a2098da91df30fbadfa6921dd2a9d61720ede6c3f` |
+
+The Windows files are signed for the in-app update with the project's own release key. The proofs and `SHA256SUMS.txt` are on the release page.
+
+## Going from 1.3 to 1.4, and back
+
+**Forward.** The first start converts `meeting-notes.json` once. The original stays next to it as `meeting-notes.before-1.4.json`. Nothing else is converted.
+
+**Back to 1.3.0.**
+
+1. Quit Syllorbit from the tray icon.
+2. Open `%APPDATA%\Syllorbit`.
+3. Rename `meeting-notes.json` to `meeting-notes.from-1.4.json`, so notes made in 1.4 are kept.
+4. Copy `meeting-notes.before-1.4.json` and name the copy `meeting-notes.json`.
+5. Install 1.3.0 from the releases page.
+
+This was tried with made-up data and the real 1.3.0 code: all 4 of 4 notes came back identical. Without steps 3 and 4, version 1.3.0 refuses the newer file and leaves it unchanged. Meetings recorded in 1.4 are not visible in 1.3.0.
+
+Notes that an earlier version had already dropped at the 500 limit cannot be brought back.
+
+## Not verified
+
+- **Mac.** The Mac copy has the same changes, its tests pass on Windows, and GitHub builds and checks the packages on Mac computers. Nobody has used 1.4 by hand on a Mac.
+- A real microphone, Bluetooth, sleep during a recording, and calls of 5 to 120 minutes.
+- Pasting into Word, browsers, chat apps, VS Code and windows that run as administrator. The live test uses a small test editor.
+- A clean Windows computer. The packaged app was started from its folder; the installer itself was not run here because it would replace the installed app.
+- Notes written by a real AI provider. The tests use made-up answers.
+- Speed on battery.
+
+## Open before wide distribution
+
+1. **Licences.** `docs/LICENSING_REVIEW.md` lists what the installer must offer for its GPL components (eSpeak NG, x264, x265). This is unchanged since 1.0.0 and needs the owner's decision.
+2. The Windows installer is not code-signed and the Mac app is not notarized.
+3. **Damaged settings file.** If `settings.json` cannot be read or holds a value the app does not know, Syllorbit stops while starting and shows no window. 1.3.0 did the same. The app never writes such a file itself, but a disk error could. Until this is fixed: rename `%APPDATA%\Syllorbit\settings.json` and start again. This is the next thing to repair.

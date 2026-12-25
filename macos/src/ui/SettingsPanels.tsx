@@ -13,7 +13,33 @@ export function AppearancePanel({ theme, onSetting }: { theme: string; onSetting
   </article>;
 }
 
-export function PrivacyPanel({ saveHistory, saveRecordings, retentionDays, cloudSpeech, aiOn, providerName, onSetting }: { saveHistory: boolean; saveRecordings: boolean; retentionDays: number; cloudSpeech: boolean; aiOn: boolean; providerName: string; onSetting: Patch }) {
+export type Processing = { cloudSpeech: boolean; speechName: string; aiOn: boolean; aiName: string; aiLocal: boolean; keepLocal: boolean; saveHistory: boolean; saveRecordings: boolean };
+
+/** Three plain answers: who hears the audio, who reads the text, what is kept. */
+export function ProcessingPanel({ value, onSetting }: { value: Processing; onSetting: Patch }) {
+  return <article className="panel settings-panel"><div className="panel-heading"><h2>Where your words go</h2></div>
+    <ul className="fact-list">
+      <li><Icon name={value.cloudSpeech ? 'cloud' : 'cpu'} /><span><strong>Speech processing: {value.cloudSpeech ? value.speechName || 'your provider' : 'this computer'}</strong><small>{value.cloudSpeech ? 'Your audio is sent there to be written down. If that fails, the speech model on this computer is used.' : 'Your audio is written down here and is not uploaded.'}</small></span></li>
+      <li><Icon name="spark" /><span><strong>Writing and notes AI: {value.aiOn ? value.aiName || 'your provider' : 'off'}</strong><small>{!value.aiOn ? 'No text is sent to any AI.' : value.aiLocal ? 'Runs on this computer. Your text is not uploaded.' : 'Text is sent there for clean-up, AI commands, meeting recaps and questions.'}</small></span></li>
+      <li><Icon name="database" /><span><strong>Storage: this computer</strong><small>{value.saveHistory ? 'The text of dictations is kept' : 'The text of dictations is not kept'}{value.saveRecordings ? ', and so is their audio.' : '. Their audio is deleted once it is written down.'}</small></span></li>
+    </ul>
+    <label className="control-label checkbox-setting"><span><input type="checkbox" aria-label="Keep everything local" checked={value.keepLocal} onChange={event => onSetting({ keepEverythingLocal: event.target.checked })} /> Keep everything local</span><small>Nothing you say, write or record is sent to an online service, even when something on this computer fails. An AI running on this computer still works. A web search or page you ask for by voice still opens in your browser. Updates and model downloads still use the internet but carry none of your words.</small></label>
+  </article>;
+}
+
+export function MeetingSettingsPanel({ value, onSetting }: { value: { meetingDetection: boolean; meetingAutoStart: boolean; meetingLiveTranscript: boolean; meetingComputerSound: string; meetingAudioRule: string; meetingAudioDays: number }; onSetting: Patch }) {
+  return <article className="panel settings-panel"><div className="panel-heading"><h2>Meetings</h2></div>
+    <label className="control-label checkbox-setting"><span><input type="checkbox" aria-label="Offer to take notes in meetings" checked={value.meetingDetection} onChange={event => onSetting({ meetingDetection: event.target.checked })} /> Offer to take notes in meetings</span><small>When a Zoom, Teams, Google Meet or Webex call is in front, Syllorbit shows a “Take notes?” notification. Only the app name and window title are checked, on this computer.</small></label>
+    <label className="control-label checkbox-setting"><span><input type="checkbox" aria-label="Start notes automatically" disabled={!value.meetingDetection} checked={value.meetingAutoStart} onChange={event => onSetting({ meetingAutoStart: event.target.checked })} /> Start notes automatically</span><small>Recording begins as soon as a meeting is in front, without asking. Tell the people you are meeting that notes are being taken.</small></label>
+    <label className="control-label checkbox-setting"><span><input type="checkbox" aria-label="Live transcript while recording" checked={value.meetingLiveTranscript} onChange={event => onSetting({ meetingLiveTranscript: event.target.checked })} /> Live transcript while recording</span><small>Shows a rough draft every 20 seconds or so. Uses more of the processor; the full transcript is written when you stop.</small></label>
+    <label className="control-label">Computer sound<select aria-label="Computer sound in meetings" value={value.meetingComputerSound} onChange={event => onSetting({ meetingComputerSound: event.target.value })}><option value="off">Record only my microphone</option><option value="on">Record computer sound too</option>{value.meetingComputerSound === 'ask' && <option value="ask">Ask at the next recording</option>}</select><small>Computer sound includes the other people in a call, and anything else that is playing.</small></label>
+    <label className="control-label">Delete meeting audio<select aria-label="Delete meeting audio" value={value.meetingAudioRule} onChange={event => onSetting({ meetingAudioRule: event.target.value })}><option value="keep">When I delete it</option><option value="after-transcript">As soon as the transcript is ready</option><option value="after-notes">As soon as the recap and tasks are ready</option></select><small>If that step fails, the audio stays so that you can try again. Without audio you can no longer replay or transcribe the meeting again.</small></label>
+    <label className="control-label">At the latest<select aria-label="Delete meeting audio after" value={String(value.meetingAudioDays)} onChange={event => onSetting({ meetingAudioDays: Number(event.target.value) })}><option value="0">No deadline</option><option value="7">After 7 days</option><option value="30">After 30 days</option><option value="90">After 90 days</option><option value="365">After 1 year</option></select><small>The deadline holds even when a transcript or recap has failed.</small></label>
+    <small className="settings-note">Press Alt+Shift+M during a recording to mark a moment.</small>
+  </article>;
+}
+
+export function PrivacyPanel({ saveHistory, saveRecordings, retentionDays, processing, onSetting }: { saveHistory: boolean; saveRecordings: boolean; retentionDays: number; processing: Processing; onSetting: Patch }) {
   return <>
     <article className="panel settings-panel"><div className="panel-heading"><div><p className="eyebrow">WHAT IS KEPT</p><h2>History and recordings</h2></div></div>
       <label className="control-label checkbox-setting"><span><input type="checkbox" aria-label="Keep dictation history" checked={saveHistory} onChange={event => onSetting({ saveHistory: event.target.checked })} /> Keep dictation history</span><small>Saves the text of past dictations on this computer. Turning this off does not delete what is already saved.</small></label>
@@ -21,18 +47,13 @@ export function PrivacyPanel({ saveHistory, saveRecordings, retentionDays, cloud
       <label className="control-label">Delete old history and audio<select aria-label="Automatic deletion" value={String(retentionDays)} onChange={event => onSetting({ retentionDays: Number(event.target.value) })}><option value="0">Never</option><option value="7">After 7 days</option><option value="30">After 30 days</option><option value="90">After 90 days</option><option value="365">After 1 year</option></select></label>
       <p className="settings-note">Automatic deletion runs when Syllorbit starts and every few hours while it is open.</p>
     </article>
-    <article className="panel settings-panel"><div className="panel-heading"><div><p className="eyebrow">WHERE YOUR DATA GOES</p><h2>Processing</h2></div></div>
-      <ul className="fact-list">
-        <li><Icon name={cloudSpeech ? 'cloud' : 'cpu'} /><span><strong>Speech recognition: {cloudSpeech ? 'cloud provider' : 'on this computer'}</strong><small>{cloudSpeech ? `Audio is sent to ${providerName || 'your provider'} for transcription. If it fails, the local model is used.` : 'Audio is transcribed locally and is not uploaded.'}</small></span></li>
-        <li><Icon name="spark" /><span><strong>AI writing: {aiOn ? `on, using ${providerName || 'your provider'}` : 'off'}</strong><small>{aiOn ? 'Transcribed text is sent to the provider you chose when AI clean-up or an AI command runs.' : 'No text is sent to any AI service.'}</small></span></li>
-        <li><Icon name="shield" /><span><strong>No account, no telemetry to Harvionyx</strong><small>Syllorbit contacts the internet only to download models, check for updates (optional) and reach providers you add.</small></span></li>
-      </ul>
-    </article>
+    <ProcessingPanel value={processing} onSetting={onSetting} />
     <article className="panel settings-panel"><div className="panel-heading"><div><p className="eyebrow">HOW IT IS STORED</p><h2>Storage and security</h2></div></div>
       <ul className="fact-list">
         <li><Icon name="lock" /><span><strong>API keys are encrypted</strong><small>Keys are protected with your operating system’s credential encryption. They are never written to logs, diagnostic exports or backups.</small></span></li>
         <li><Icon name="database" /><span><strong>History and settings are not encrypted by Syllorbit</strong><small>They are ordinary files in your user profile, protected by your macOS account and by disk encryption such as FileVault if you use it.</small></span></li>
         <li><Icon name="info" /><span><strong>No application lock</strong><small>Syllorbit does not have a PIN or password lock. Anyone signed in to your account on this computer can open it.</small></span></li>
+        <li><Icon name="shield" /><span><strong>No account, no telemetry to Harvionyx</strong><small>Syllorbit contacts the internet only to download models, check for updates (optional) and reach providers you add.</small></span></li>
       </ul>
     </article>
   </>;

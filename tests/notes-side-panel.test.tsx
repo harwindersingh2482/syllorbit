@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/ui/App';
+import { meetingFlow } from './support/meeting-flow';
 
 describe('notes side panel layout', () => {
   let root: Root;
@@ -17,7 +18,7 @@ describe('notes side panel layout', () => {
       getSettings: vi.fn(async () => ({ shortcut: 'CapsLock', shortcutMode: 'hold', language: 'auto', formatting: 'raw', theme: 'light', vocabulary: [], personalInstructions: '', saveRecordings: true, aiCommandShortcutEnabled: false, aiCommandSilenceSeconds: 3, spokenEmojisEnabled: true, launchAtLogin: false, closeToTray: true, showFloatingBarAtRest: false, muteSystemAudioWhileRecording: true })),
       updateSettings: vi.fn(async (patch: Record<string, unknown>) => ({ shortcut: 'CapsLock', shortcutMode: 'hold', language: 'auto', formatting: 'raw', theme: 'light', vocabulary: [], personalInstructions: '', saveRecordings: true, aiCommandShortcutEnabled: false, aiCommandSilenceSeconds: 3, spokenEmojisEnabled: true, launchAtLogin: false, closeToTray: true, showFloatingBarAtRest: false, muteSystemAudioWhileRecording: true, ...patch })),
       listRecordings: vi.fn(async () => []), listHistory: vi.fn(async () => []), clearHistory: vi.fn(async () => ({ cleared: true, count: 2 })), clearRecordings: vi.fn(async () => ({ cleared: true, count: 1 })), importAudio: vi.fn(async () => ({ saved: true, name: 'sample.wav', path: 'sample.wav', bytes: 100 })), listProviders: vi.fn(async () => []),
-      enableMeetingCapture: vi.fn(async (enabled: boolean) => ({ enabled })), pauseShortcutsForMeeting: vi.fn(async (paused: boolean) => ({ paused })), listMeetingNotes: vi.fn(async () => []), createMeetingNote: vi.fn(async (title: string) => ({ id: 'note-1', title, createdAt: '', updatedAt: '', status: 'draft', durationSeconds: 0, recordingPath: '', model: '', language: '', transcript: '', thoughts: '', summary: '', summaryType: 'concise', chat: [] })), updateMeetingNote: vi.fn(async (_id: string, patch: Record<string, unknown>) => ({ id: 'note-1', title: 'Test note', createdAt: '', updatedAt: '', status: 'draft', durationSeconds: 0, recordingPath: '', model: '', language: '', transcript: '', thoughts: '', summary: '', summaryType: 'concise', chat: [], ...patch })), deleteMeetingNote: vi.fn(async () => ({ deleted: true })), generateMeetingSummary: vi.fn(), askMeetingNote: vi.fn(),
+      ...meetingFlow().flow,
       onTranscriptionProgress: vi.fn(() => () => undefined), onShortcutEvent: vi.fn(() => () => undefined), onRecordingCommand: vi.fn(() => () => undefined),
       onAppNavigate: vi.fn(() => () => undefined),
       setRecordingElapsed: vi.fn(async () => ({ seconds: 0 })), setRecordingLevel: vi.fn(async () => ({ level: 0 })), setIndicatorState: vi.fn(async (state: string) => ({ state })),
@@ -44,7 +45,6 @@ describe('notes side panel layout', () => {
     await act(async () => { window.dispatchEvent(new CustomEvent('harvionyx:quick-note', { detail: { layout: 'side' } })); await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(container.querySelector('main')?.classList.contains('layout-side')).toBe(true);
     expect(container.querySelector('[aria-label="Meeting notes"]')?.hasAttribute('hidden')).toBe(false);
-    expect((window as unknown as { flow: Record<string, ReturnType<typeof vi.fn>> }).flow.createMeetingNote).toHaveBeenCalledOnce();
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled();
   });
 

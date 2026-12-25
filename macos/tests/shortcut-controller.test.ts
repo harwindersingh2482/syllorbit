@@ -13,6 +13,9 @@ const { createShortcutController } = require('../electron/shortcut-controller.cj
   };
 };
 
+// Newer Node versions return one write per read, older ones all of them.
+const written = (stream: { read: () => unknown }) => { let text = ''; for (let part = stream.read(); part !== null; part = stream.read()) text += String(part); return text; };
+
 describe('global shortcut controller', () => {
   let child: EventEmitter & { stdin: PassThrough; stdout: PassThrough; stderr: PassThrough; kill: ReturnType<typeof vi.fn>; exitCode?:number|null };
   let shortcuts: Map<string, () => void>;
@@ -84,7 +87,7 @@ describe('global shortcut controller', () => {
     expect(controller.start('CapsLock')).toBe(true);
     expect(controller.setOutputMuted(true)).toBe(true);
     expect(controller.setOutputMuted(false)).toBe(true);
-    expect(child.stdin.read()?.toString()).toContain('audio-mute\naudio-restore\n');
+    expect(written(child.stdin)).toContain('audio-mute\naudio-restore\n');
     controller.stop();
   });
 
@@ -93,7 +96,7 @@ describe('global shortcut controller', () => {
     expect(spawn).toHaveBeenCalledWith('hook.exe', ['--audio-only'], expect.objectContaining({ windowsHide: true }));
     expect(controller.setOutputMuted(true)).toBe(true);
     expect(controller.setOutputMuted(false)).toBe(true);
-    expect(child.stdin.read()?.toString()).toContain('audio-mute\naudio-restore\n');
+    expect(written(child.stdin)).toContain('audio-mute\naudio-restore\n');
     controller.stop();
     expect(child.stdin.writableEnded).toBe(true);
   });

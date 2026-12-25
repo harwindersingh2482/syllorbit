@@ -25,8 +25,12 @@
       .bar[data-mode="resting"][data-hovered="true"] button.primary { width: 26px; height: 26px; margin-right: 2px; }
       .bar[data-mode="resting"][data-hovered="true"] button.chip { width: 34px; min-width: 0; height: 20px; padding: 0; margin-left: 1px; overflow: hidden; }
       /* Processing: a slim capsule with one travelling highlight. */
-      .bar[data-mode="processing"] { width: 46px; height: 14px; padding: 0; border: 1px solid #ffffff33; border-radius: 999px; background: #20223a; box-shadow: 0 0 0 1px #0008, 0 0 10px #8b5cff99; gap: 0; }
-      .bar[data-mode="processing"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent 0%, var(--accent) 45%, #ffffff 50%, var(--accent) 55%, transparent 100%); background-size: 220% 100%; animation: flow-shimmer 1.1s linear infinite; opacity: .9; }
+      .bar[data-mode="processing"], .bar[data-mode="done"] { width: 100%; height: 26px; padding: 0 12px; justify-content: center; overflow: hidden; border: 1px solid #ffffff33; border-radius: 999px; background: #20223a; box-shadow: 0 0 0 1px #0008, 0 0 10px #8b5cff99; gap: 0; }
+      .say { min-width: 0; overflow: hidden; font-size: 11.5px; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+      .bar[data-mode="recording"] .say { flex: 1; text-align: center; }
+      .bar[data-dead="true"] .say { color: #ff9aac; }
+      .bar[data-mode="processing"] .say, .bar[data-mode="done"] .say { position: relative; z-index: 1; }
+      .bar[data-mode="processing"]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, transparent 0%, var(--accent) 45%, #ffffff 50%, var(--accent) 55%, transparent 100%); background-size: 220% 100%; animation: flow-shimmer 1.1s linear infinite; opacity: .3; }
       @keyframes flow-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
       .bar[data-mode="recording"] { padding: 0 6px 0 14px; }
       .bar[data-mode="hidden"] { visibility: hidden; }
@@ -75,6 +79,16 @@
       .prompt button.accept { width: auto; height: 28px; padding: 0 12px; border-radius: 8px; font: 600 11.5px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif; white-space: nowrap; background: #4b7bff; color: #fff; }
       .prompt button.accept:hover { background: #6a92ff; }
       .prompt button.close { width: 24px; height: 24px; }
+      .prompt button.other { width: auto; height: 28px; padding: 0 12px; border-radius: 8px; font: 600 11.5px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif; white-space: nowrap; }
+      /* Two choices: the message gets its own line above the buttons. */
+      .prompt[data-choices="two"] { grid-template-columns: minmax(0, 1fr) auto auto 24px; grid-template-rows: auto auto; align-content: center; gap: 7px 8px; padding-left: 14px; }
+      .prompt[data-choices="two"] .mark { display: none; }
+      .prompt[data-choices="two"] .words { display: contents; }
+      .prompt[data-choices="two"] strong { grid-column: 1 / 4; grid-row: 1; }
+      .prompt[data-choices="two"] .close { grid-column: 4; grid-row: 1; }
+      .prompt[data-choices="two"] span.body { grid-column: 1; grid-row: 2; align-self: center; }
+      .prompt[data-choices="two"] .accept { grid-column: 2; grid-row: 2; }
+      .prompt[data-choices="two"] .other { grid-column: 3 / 5; grid-row: 2; }
       .prompt button.close svg { width: 12px; height: 12px; }
       @keyframes prompt-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
       button { border: 1px solid #414754; background: #202634; color: #e8ecff; }
@@ -100,10 +114,12 @@
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 2h4.6L12 4.9v8.1a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/><path d="M9 2.2V5h2.8M5.8 8.2h4.4M5.8 10.8h3"/></svg></span>
       <span class="words"><strong id="prompt-title"></strong><span class="body" id="prompt-body"></span></span>
       <button id="prompt-accept" class="accept" type="button"></button>
+      <button id="prompt-other" class="other" type="button" hidden></button>
       <button id="prompt-dismiss" class="close" type="button" aria-label="Dismiss"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     </aside>
     <section class="bar" id="bar" data-mode="hidden" data-theme="dark" data-hovered="false" data-variant="dictation" aria-label="Syllorbit controls">
       <span class="drag-hint" aria-hidden="true"></span>
+      <span class="say" id="say" role="status" hidden></span>
       <span class="wave" id="wave" aria-hidden="true"></span>
       <span class="timer" id="timer" aria-hidden="true" hidden>0:00</span>
       <button id="start" class="primary" type="button" aria-label="Start dictation"><svg viewBox="0 0 16 16"><rect x="5.75" y="1.75" width="4.5" height="7.5" rx="2.25"/><path d="M3.5 7.75a4.5 4.5 0 0 0 9 0M8 12.25v2"/></svg></button>

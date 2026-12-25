@@ -10,7 +10,7 @@
 
 Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whisper), so your voice never has to leave it.
 
-[**⬇ Download for macOS**](https://github.com/harwindersingh2482/syllorbit/releases/tag/mac-v1.0.2) · [Features](#features) · [Build from source](#build-from-source)
+[**⬇ Download for macOS**](https://github.com/harwindersingh2482/syllorbit/releases/latest) · [Features](#features) · [Build from source](#build-from-source)
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
 ![Local Whisper](https://img.shields.io/badge/speech--to--text-local%20Whisper-6E40C9)

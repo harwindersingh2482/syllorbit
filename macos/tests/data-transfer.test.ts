@@ -142,9 +142,59 @@ describe('Syllorbit backup', () => {
     expect(history).toHaveLength(1);
     expect(history[0].recordingName).toBe('');
     expect(history[0].id).not.toContain('..');
-    expect(JSON.parse(fs.readFileSync(file('meeting-notes.json'), 'utf8'))[0].recordingPath).toBe('');
+    expect(JSON.parse(fs.readFileSync(file('meeting-notes.json'), 'utf8')).notes[0].recordingPath).toBe('');
     expect(fs.existsSync(file('custom-actions.json'))).toBe(false);
     expect(fs.existsSync(file('providers.json'))).toBe(false);
+  });
+});
+
+describe('backups made with the 1.4 notes file', () => {
+  const { createMeetingNotesStore, decodeNotesFile } = require('../electron/meeting-notes-store.cjs');
+  const saved = () => decodeNotesFile(fs.readFileSync(file('meeting-notes.json'), 'utf8'));
+
+  it('carries corrected lines, names, decisions and every one of 501 notes, and restores them', async () => {
+    const store = createMeetingNotesStore(file('meeting-notes.json'), fs.promises);
+    const note = await store.create('Launch');
+    await store.addPart(note.id, { id: 'part-1', path: path.join(dir, 'recordings', 'a.webm'), duration: 60 });
+    await store.setPartTranscript(note.id, 'part-1', { segments: [{ start: 1, end: 4, text: 'We launch on Friday.', speaker: 'Computer' }], text: 'We launch on Friday.' });
+    await store.editTranscript(note.id, { type: 'rename', label: 'Computer', name: 'Mira' });
+    const line = (await store.get(note.id)).segments[0];
+    await store.setClaims(note.id, { claims: [{ kind: 'decision', text: 'Launch on Friday', status: 'confirmed', segmentIds: [line.id] }], actions: [{ text: 'Send brief', owner: 'Mira', segmentIds: [line.id] }] });
+    const state = saved();
+    for (let i = 0; i < 500; i += 1) state.notes.push({ ...state.notes[0], id: `n${i}`, title: `Note ${i}` });
+    const { encodeNotesFile } = require('../electron/meeting-notes-store.cjs');
+    fs.writeFileSync(file('meeting-notes.json'), encodeNotesFile({ notes: state.notes, unreadable: [{ odd: 'row' }] }));
+    const out = file('all.syllorbit-backup');
+    expect((await service().exportBackup(out)).counts.meetingNotes).toBe(501);
+    fs.writeFileSync(file('meeting-notes.json'), encodeNotesFile({ notes: [], unreadable: [{ odd: 'row' }] }));
+    const preview = await service().preview({ kind: 'file', path: out });
+    expect((await service().apply(preview.token, ['meetingNotes'])).added.meetingNotes).toBe(501);
+    const restored = saved();
+    expect(restored.notes).toHaveLength(501);
+    expect(restored.unreadable).toEqual([{ odd: 'row' }]);
+    const back = restored.notes.find((row: { id: string }) => row.id === note.id);
+    expect(back).toMatchObject({ transcript: '[00:01] Mira: We launch on Friday.', recordingPath: '', speakers: { Computer: 'Mira' }, claims: [{ text: 'Launch on Friday', segmentIds: [line.id] }], actions: [{ text: 'Send brief', owner: 'Mira' }], parts: [{ status: 'deleted', path: '', start: 0, end: 60 }] });
+  });
+
+  it('refuses to import over a notes file it cannot read', async () => {
+    await seed();
+    const out = file('my.syllorbit-backup');
+    await service().exportBackup(out);
+    const newer = JSON.stringify({ format: 'syllorbit-meeting-notes', version: 99, notes: [] });
+    fs.writeFileSync(file('meeting-notes.json'), newer);
+    await expect(service().preview({ kind: 'file', path: out })).rejects.toThrow(/newer version/);
+    expect(fs.readFileSync(file('meeting-notes.json'), 'utf8')).toBe(newer);
+  });
+
+  it('keeps more than 1,000 history rows through export and import', async () => {
+    await seed();
+    fs.writeFileSync(file('history.json'), JSON.stringify(Array.from({ length: 1500 }, (_, i) => ({ id: `h${i}`, createdAt: new Date(1e12 + i * 1000).toISOString(), text: `row ${i}` }))));
+    const out = file('my.syllorbit-backup');
+    expect((await service().exportBackup(out)).counts.history).toBe(1500);
+    fs.writeFileSync(file('history.json'), JSON.stringify([{ id: 'mine', createdAt: '2026-01-01T00:00:00.000Z', text: 'mine' }]));
+    const preview = await service().preview({ kind: 'file', path: out });
+    await service().apply(preview.token, ['history']);
+    expect(JSON.parse(fs.readFileSync(file('history.json'), 'utf8'))).toHaveLength(1501);
   });
 });
 

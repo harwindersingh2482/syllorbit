@@ -32,6 +32,33 @@ function keepPointShape(source, edited, listLayout) {
   return listLayout || !BLOCKS.test(source) ? edited.replace(/\s*\n\s*/g, ' ') : edited.replace(/\n[ \t]*\n+/g, '\n');
 }
 
+// Applies dictionary corrections to each timed segment and keeps what was heard
+// as `rawText`. A term split across two segments ("Harvey" | "onyx") is written
+// into the first one, so no wording is counted twice.
+function correctSegments(segments, fix) {
+  const corrections = [];
+  const out = segments.map(segment => {
+    const heard = String(segment?.text || '').trim();
+    const fixed = fix(heard);
+    corrections.push(...fixed.corrections);
+    return fixed.text === heard ? { ...segment, text: heard } : { ...segment, text: fixed.text, rawText: heard };
+  });
+  for (let index = 0; index + 1 < out.length; index += 1) {
+    const first = out[index], second = out[index + 1];
+    if (!first.text || !second.text || !/[\p{L}\p{N}]$/u.test(first.text) || second.start - first.end > 1) continue;
+    const tail = /(?:[^\s]+\s+)?[^\s]+$/u.exec(first.text)[0], head = /^[^\s]+(?:\s+[^\s]+)?/u.exec(second.text)[0];
+    const joined = fix(`${tail} ${head}`);
+    const change = joined.corrections[0];
+    if (joined.corrections.length !== 1) continue;
+    const at = `${tail} ${head}`.indexOf(change.heard);
+    if (at < 0 || at >= tail.length || at + change.heard.length <= tail.length + 1) continue;
+    out[index] = { ...first, rawText: first.rawText || first.text, text: `${first.text.slice(0, first.text.length - tail.length + at)}${change.term}` };
+    out[index + 1] = { ...second, rawText: second.rawText || second.text, text: `${tail} ${head}`.slice(at + change.heard.length).trim() ? `${`${tail} ${head}`.slice(at + change.heard.length).trim()}${second.text.slice(head.length)}`.trim() : second.text.slice(head.length).trim() };
+    corrections.push(change);
+  }
+  return { segments: out.filter(segment => segment.text), corrections };
+}
+
 const PURPOSES = new Set(['dictation', 'command', 'meeting']);
 
 const RECOGNISER_HINTS = Object.freeze(['n8n']);
@@ -53,12 +80,15 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
     return run;
   }
 
-  async function speechToText(args, preferences, warnings) {
+  // `remoteVocabulary` holds only words the user saved themselves. Words read
+  // from the screen are in `vocabulary` and are given to the local model alone,
+  // including when a failed cloud request falls back to it.
+  async function speechToText({ remoteVocabulary, ...args }, preferences, warnings) {
     const wantsCloud = preferences.transcriptionEngine === 'cloud' && typeof preferences.transcriptionProviderId === 'string' && preferences.transcriptionProviderId;
     if (wantsCloud && cloud) {
       try {
         args.onProgress?.('Transcribing with your cloud speech provider…');
-        return await cloud.transcribe(preferences.transcriptionProviderId, args.recordingPath, { language: args.language, vocabulary: [...(args.hints || []), ...args.vocabulary], model: preferences.cloudTranscriptionModel || '', chunks: args.audioChunks || null, pauses: args.pauses || null });
+        return await cloud.transcribe(preferences.transcriptionProviderId, args.recordingPath, { language: args.language, vocabulary: [...(args.hints || []), ...remoteVocabulary], model: preferences.cloudTranscriptionModel || '', chunks: args.audioChunks || null, pauses: args.pauses || null });
       } catch (error) {
         if (!args.allowLocalFallback) throw error;
         warnings.push(`Cloud transcription failed (${error.message}); used the local model instead.`);
@@ -89,32 +119,47 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
     const visible = new Set(screenTerms.map(term => term.toLowerCase()));
     const recent = new Set((preferences.learnedWords || []).map(pair => pair.to.toLowerCase()));
     // Stable sort preserves recency inside each group. The budget is consumed from the end.
-    const priority = term => typeof term === 'string'
-      ? 2 * Number(visible.has(term.toLowerCase())) + Number(recent.has(term.toLowerCase())) : 0;
-    const userVocabulary = prioritiseVocabulary([...supplied].sort((a,b) => priority(a) - priority(b)));
+    const rank = seen => term => typeof term === 'string'
+      ? 2 * Number(seen.has(term.toLowerCase())) + Number(recent.has(term.toLowerCase())) : 0;
+    const ordered = seen => { const priority = rank(seen); return prioritiseVocabulary([...supplied].sort((a, b) => priority(a) - priority(b))); };
+    const userVocabulary = ordered(visible);
+    // What may leave this PC is chosen without looking at the screen at all.
+    const remoteVocabulary = ordered(new Set());
     const vocabulary = screenTerms.length ? prioritiseVocabulary([...screenTerms.slice().reverse(), ...userVocabulary.slice().reverse()], 800) : userVocabulary;
     // Names the recogniser cannot spell from sound alone ("n8n" came out as
     // NN, Anatan, N10, NetEnt); seeing them in its glossary is enough.
-    const have = new Set(vocabulary.map(term => String(term).toLowerCase()));
+    const have = new Set(remoteVocabulary.map(term => String(term).toLowerCase()));
     const hints = preferences.knownTerms !== false && purpose !== 'meeting' ? RECOGNISER_HINTS.filter(term => !have.has(term.toLowerCase())) : [];
-    const stt = await speechToText({ ...args, vocabulary, hints, allowLocalFallback: Boolean(args.model) }, preferences, warnings);
+    const stt = await speechToText({ ...args, vocabulary, remoteVocabulary, hints, allowLocalFallback: Boolean(args.model) }, preferences, warnings);
     const sttMs = now() - started;
     const rawText = typeof stt.text === 'string' ? stt.text.trim() : '';
     const segments = Array.isArray(stt.segments) ? stt.segments : [];
 
     // Fix near-misses of dictionary terms ("Harvey onyx" -> "Harvionyx").
     const correctionTerms = mergeVocabulary(preferences.vocabulary, screenTerms);
+    // Text bound for an AI provider is corrected with the user's own words only,
+    // unless they chose to share the field with it. Spellings taken from the
+    // screen are applied afterwards, on this PC.
+    const screenShared = preferences.contextToAI === true;
+    const sharedTerms = screenShared ? correctionTerms : mergeVocabulary(preferences.vocabulary, []);
     // Forms each term was heard as before: taught by voice or learned from a fix.
     const aliases = aliasIndex(preferences.pronunciations, preferences.learnedWords);
-    const fixTerms = value => (preferences.autoCorrectTerms === false ? { text: value, corrections: [] } : correctVocabulary(value, correctionTerms, { personal: preferences.vocabulary || [], aliases }));
+    const fixTerms = (value, terms = sharedTerms) => (preferences.autoCorrectTerms === false ? { text: value, corrections: [] } : correctVocabulary(value, terms, { personal: preferences.vocabulary || [], aliases }));
+    const fixFromScreen = value => (screenShared || !screenTerms.length ? { text: value, corrections: [] } : fixTerms(value, correctionTerms));
     const tracing = purpose === 'dictation' && preferences.dictationTrace === true && typeof saveTrace === 'function';
     const stages = [];
     const stage = (name, value) => { if (tracing && (!stages.length || stages[stages.length - 1].text !== value)) stages.push({ name, text: value }); };
     const timings = { stt: sttMs };
 
     if (purpose === 'meeting') {
-      const fixed = fixTerms(rawText);
-      return { text: fixed.text, rawText, corrections: fixed.corrections, language: stt.language || '', languageProbability: stt.languageProbability ?? 0, segments, engine: stt.engine, polished: false, warnings, durationMs: now() - started };
+      // Notes show, search, summarise and export the timed segments, so the
+      // corrections are made there and the full text is read back from them.
+      const fixed = correctSegments(segments, value => {
+        const result = fixTerms(value);
+        return preferences.autoCorrectTerms === false ? result : { ...result, text: restoreTermCasing(result.text, preferences.vocabulary) };
+      });
+      const whole = segments.length ? { text: fixed.segments.map(segment => segment.text).join(' '), corrections: fixed.corrections } : fixTerms(rawText);
+      return { text: whole.text, rawText, corrections: whole.corrections, language: stt.language || '', languageProbability: stt.languageProbability ?? 0, segments: fixed.segments, model: stt.model || (stt.engine === 'cloud' ? '' : args.model || ''), engine: stt.engine, polished: false, warnings, durationMs: now() - started };
     }
 
     const layout = preferences.pauseLayout || 'paragraphs';
@@ -195,6 +240,8 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
     let editorFailure = '';
     const editStarted = now();
     const autoEdit = purpose === 'dictation' && text && !codeMode && preferences.formatting !== 'raw' && typeof preferences.aiProviderId === 'string' && preferences.aiProviderId && rewrite;
+    // What the user gets back when the AI edit is undone or fails.
+    const localText = fixFromScreen(beforeAI);
     stage('Before AI editing', beforeAI);
     // Names that may have been misheard are checked against the context by
     // the same AI provider, at the same time as the edit. Its answer is only a
@@ -254,6 +301,9 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
     if (useKnownTerms && polished) text = applyKnownTerms(text, { vocabulary: preferences.vocabulary, casingOnly: true }).text;
     timings.edit = autoEdit ? now() - editStarted : 0;
     const corrections = fixed.corrections.slice();
+    const onScreen = fixFromScreen(text);
+    text = onScreen.text;
+    corrections.push(...onScreen.corrections);
     if (repairing) {
       const proposals = await Promise.race([repairing, new Promise(resolve => setTimeout(() => resolve(null), REPAIR_GRACE_MS))]);
       if (proposals) {
@@ -308,14 +358,14 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
         const row = await history.append({
           text,
           review: purpose === 'dictation' && preferences.qualityReview ? {
-            raw: rawText, cleaned: beforeAI, engine: stt.engine, model: stt.model || (stt.engine === 'cloud' ? 'provider default' : args.model),
+            raw: rawText, cleaned: localText.text, engine: stt.engine, model: stt.model || (stt.engine === 'cloud' ? 'provider default' : args.model),
             editor: rejected ? 'Rejected: ' + rejected : polished ? 'Applied' : autoEdit ? 'Skipped or failed' : 'Off or unavailable',
           } : undefined,
-          originalText: polished ? beforeAI : undefined,
+          originalText: polished ? localText.text : undefined,
           quality: purpose === 'dictation' ? quality : undefined,
           processingMs: now() - started,
           recordingName: path.basename(args.recordingPath),
-          model: stt.engine === 'cloud' ? 'cloud' : args.model,
+          model: stt.engine === 'cloud' ? 'cloud' : stt.model || args.model,
           language: stt.language,
           durationSeconds: Number.isFinite(args.durationSeconds) ? args.durationSeconds : undefined,
           wordCount: countWords(text),
@@ -352,10 +402,10 @@ function createDictationPipeline({ settings, localTranscribe, cloud, rewrite, re
     }
     if (purpose === 'dictation' && text) {
       lastFinalText = text;
-      lastUnpolished = polished ? { polished: text, original: beforeAI } : null;
+      lastUnpolished = polished ? { polished: text, original: localText.text } : null;
       lastHistoryId = historyId;
     }
-    return { text, rawText, originalText: polished ? beforeAI : undefined, historyId, screenTerms: screenTerms.length, language: stt.language || '', languageProbability: stt.languageProbability ?? 0, segments, engine: stt.engine, polished, warnings, context, corrections, quality, durationMs: now() - started };
+    return { text, rawText, originalText: polished ? localText.text : undefined, historyId, screenTerms: screenTerms.length, language: stt.language || '', languageProbability: stt.languageProbability ?? 0, segments, engine: stt.engine, polished, warnings, context, corrections, quality, durationMs: now() - started };
   }
 
   return Object.freeze({

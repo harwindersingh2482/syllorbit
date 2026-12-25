@@ -1,20 +1,29 @@
-function createTextInserter({ clipboard, sendPaste, sendCopy = null, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), restoreDelayMs = 500, copyTimeoutMs = 600, copyPollMs = 30 }) {
+function createTextInserter({ clipboard, sendPaste, sendCopy = null, keepClipboard = null, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), restoreDelayMs = 500, copyTimeoutMs = 600, copyPollMs = 30 }) {
   let queue = Promise.resolve();
 
-  function snapshotClipboard() {
-    const formats = clipboard.availableFormats();
-    return formats.map(format => [format, Buffer.from(clipboard.readBuffer(format))]);
-  }
-
-  function restoreClipboard(snapshot) {
-    clipboard.clear();
-    for (const [format, buffer] of snapshot) clipboard.writeBuffer(format, buffer);
+  // Remembers what is on the clipboard and returns the way to put it back.
+  // On Windows a native helper holds every format: files, Excel cells, and the
+  // mark with which password managers keep a password out of the clipboard
+  // history. Electron can write only text, formatting and pictures, which is
+  // what is used without the helper. `writeBuffer` is not an option: other
+  // programs cannot read what it writes.
+  async function holdClipboard() {
+    if (keepClipboard) try { return await keepClipboard(); } catch { /* use the simpler way */ }
+    const saved = { text: clipboard.readText() };
+    if (clipboard.availableFormats().some(format => format !== 'text/plain')) {
+      const html = clipboard.readHTML(), rtf = clipboard.readRTF(), image = clipboard.readImage();
+      if (html) saved.html = html;
+      if (rtf) saved.rtf = rtf;
+      if (image && !image.isEmpty()) saved.image = image;
+    }
+    if (!saved.text) delete saved.text;
+    return { restore: async () => { if (Object.keys(saved).length) clipboard.write(saved); else clipboard.clear(); }, release: () => {} };
   }
 
   async function perform(text, checkTarget) {
     if (typeof text !== 'string' || !text.trim() || text.length > 1000000) throw new Error('Invalid text for insertion');
     if(checkTarget)await checkTarget(performCapture);
-    const snapshot = snapshotClipboard();
+    const held = await holdClipboard();
     let operationError;
     try {
       clipboard.writeText(text);
@@ -25,7 +34,9 @@ function createTextInserter({ clipboard, sendPaste, sendCopy = null, wait = ms =
     }
     let restoreError;
     try {
-      restoreClipboard(snapshot);
+      // Something copied while the paste was settling is newer than what was
+      // saved, so it stays.
+      if (operationError || clipboard.readText() === text) await held.restore(); else held.release();
     } catch (error) {
       restoreError = error;
     }
@@ -39,7 +50,7 @@ function createTextInserter({ clipboard, sendPaste, sendCopy = null, wait = ms =
   // selected (the clipboard stays empty after Ctrl+C).
   async function performCapture({ lineCopyEditor = false } = {}) {
     if (typeof sendCopy !== 'function') return '';
-    const snapshot = snapshotClipboard();
+    const held = await holdClipboard();
     let text = '';
     try {
       clipboard.clear();
@@ -52,7 +63,7 @@ function createTextInserter({ clipboard, sendPaste, sendCopy = null, wait = ms =
     } catch {
       text = '';
     }
-    try { restoreClipboard(snapshot); } catch { /* best effort; the selection text is still returned */ }
+    try { await held.restore(); } catch { /* best effort; the selection text is still returned */ }
     // Editors such as VS Code copy the whole current line when nothing is
     // selected. There a lone line ending in a newline is treated as "no
     // selection" so the AI result is not pasted as a duplicate line. In other
@@ -81,4 +92,26 @@ function sameDestination(expected, current) {
     (!expected.fieldId || expected.fieldId === current.fieldId));
 }
 
-module.exports = { createTextInserter, sameDestination };
+// Talks to the helper that holds the clipboard (native/ClipboardKeeper.cs).
+function createClipboardKeeper({ spawn, helperPath, timeoutMs = 2500 }) {
+  return function keepClipboard() {
+    return new Promise((resolve, reject) => {
+      const child = spawn(helperPath, ['--keep-clipboard'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+      let heard = '', waiting = null;
+      const expect = (word, done, fail) => {
+        const timer = setTimeout(() => { waiting = null; child.kill(); fail(new Error('The clipboard helper did not answer')); }, timeoutMs);
+        waiting = { word, done: () => { clearTimeout(timer); waiting = null; done(); }, fail: error => { clearTimeout(timer); waiting = null; fail(error); } };
+      };
+      child.stdin.on('error', () => {});
+      child.once('error', error => waiting?.fail(error));
+      child.once('close', () => waiting?.fail(new Error('The clipboard could not be kept')));
+      child.stdout.on('data', data => { heard += data; if (waiting && heard.includes(waiting.word)) { heard = ''; waiting.done(); } });
+      expect('kept', () => resolve({
+        restore: () => new Promise((done, fail) => { expect('restored', done, fail); child.stdin.end('restore\n'); }),
+        release: () => child.stdin.end(),
+      }), reject);
+    });
+  };
+}
+
+module.exports = { createClipboardKeeper, createTextInserter, sameDestination };

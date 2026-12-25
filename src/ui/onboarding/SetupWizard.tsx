@@ -15,8 +15,6 @@ import harvionyxWhite from '../assets/harvionyx-logo-white.png';
 
 type Device = { deviceId: string; label: string };
 type Settings = Record<string, unknown> & { shortcut: string; shortcutMode: 'hold' | 'toggle'; language: string; theme: string; saveRecordings: boolean; launchAtLogin: boolean; showFloatingBarAtRest: boolean; formatting: string; transcriptionEngine?: string; saveHistory?: boolean; retentionDays?: number; dictationShortcutKey?: string };
-type Provider = { id: string; name: string; provider: string; baseUrl: string; model: string };
-type Mode = 'local' | 'local-ai' | 'cloud';
 
 export type SetupWizardProps = {
   state: OnboardingState;
@@ -34,25 +32,18 @@ export type SetupWizardProps = {
   onState: (state: OnboardingState) => void;
 };
 
-const ORDER: OnboardingStep[] = ['welcome', 'data', 'microphone', 'processing', 'provider', 'model', 'shortcut', 'preferences', 'try', 'done'];
-const TITLES: Record<OnboardingStep, string> = { welcome: 'Welcome', data: 'Your data', microphone: 'Microphone', processing: 'Processing', provider: 'AI provider', model: 'Speech model', shortcut: 'Shortcut', preferences: 'Preferences', try: 'First dictation', done: 'Ready' };
-const PROVIDER_KINDS = [
-  { id: 'ollama', name: 'Ollama', where: 'Runs on this computer', url: 'http://localhost:11434/v1', model: 'llama3.2', key: false, link: 'ollama', linkLabel: 'Get Ollama' },
-  { id: 'groq', name: 'Groq', where: 'Cloud service', url: 'https://api.groq.com/openai/v1', model: '', key: true, link: 'keys-groq', linkLabel: 'Get a Groq key' },
-  { id: 'nvidia', name: 'NVIDIA NIM', where: 'Cloud service', url: 'https://integrate.api.nvidia.com/v1', model: '', key: true, link: 'keys-nvidia', linkLabel: 'Get an NVIDIA key' },
-  { id: 'openai-compatible', name: 'Custom endpoint', where: 'Any OpenAI-compatible service', url: '', model: '', key: true, link: '', linkLabel: '' },
-];
-
+// Short on purpose: everything else has a safe default and lives in Settings.
+// 'data' joins in only for someone who brings data along.
+const ORDER: OnboardingStep[] = ['welcome', 'data', 'microphone', 'model', 'try', 'done'];
+const TITLES: Record<OnboardingStep, string> = { welcome: 'Welcome', data: 'Your data', microphone: 'Microphone and shortcut', model: 'Speech model', try: 'First dictation', done: 'Ready' };
+// Read aloud in the trial. It has a name, a number and a sentence end to check.
+const SAMPLE = 'Hello Priya, please bring 15 copies on Monday.';
 function Choice({ selected, onSelect, icon, title, detail, badge, disabled, children }: { selected: boolean; onSelect: () => void; icon?: string; title: string; detail?: string; badge?: string; disabled?: boolean; children?: ReactNode }) {
   return <button type="button" role="radio" aria-checked={selected} disabled={disabled} className={`sw-choice${selected ? ' is-selected' : ''}`} onClick={onSelect}>
     {icon && <span className="sw-choice-icon"><Icon name={icon} size={20} /></span>}
     <span className="sw-choice-text"><strong>{title}{badge && <em>{badge}</em>}</strong>{detail && <small>{detail}</small>}{children}</span>
     <span className="sw-choice-mark" aria-hidden="true"><Icon name="check" size={14} /></span>
   </button>;
-}
-
-function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <label className="sw-toggle"><span><strong>{label}</strong>{detail && <small>{detail}</small>}</span><input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} /><i aria-hidden="true" /></label>;
 }
 
 // Opens the chosen microphone and reports its level; shared by the microphone
@@ -100,14 +91,26 @@ function Meter({ level, active }: { level: number; active: boolean }) {
   </div>;
 }
 
+/** The one word that was changed, when everything else was left as it was. */
+export function correctedWord(before: string, after: string): { from: string; to: string } | null {
+  const split = (text: string) => text.trim().split(/\s+/).map(word => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''));
+  const a = split(before), b = split(after);
+  if (a.length !== b.length) return null;
+  const changed = a.map((word, index) => index).filter(index => a[index] !== b[index]);
+  if (changed.length !== 1) return null;
+  const from = a[changed[0]], to = b[changed[0]];
+  return from && to && from.length <= 80 && to.length <= 80 && /\p{L}/u.test(to) ? { from, to } : null;
+}
+
 export function SetupWizard(props: SetupWizardProps) {
   const { state, settings, devices, microphoneId, theme } = props;
   const api = syllorbit();
   const [step, setStep] = useState<OnboardingStep>(ORDER.includes(state.step) && state.step !== 'done' ? state.step : 'welcome');
   const [answers, setAnswers] = useState<OnboardingAnswers>(state.answers || {});
   const [note, setNote] = useState(''), [busy, setBusy] = useState(false);
-  const mode: Mode = (answers.processingMode as Mode) || (settings.transcriptionEngine === 'cloud' ? 'cloud' : 'local');
-  const steps = useMemo(() => ORDER.filter(id => id !== 'provider' || mode !== 'local'), [mode]);
+  const cloud = settings.transcriptionEngine === 'cloud';
+  const [bringData, setBringData] = useState(state.step === 'data' || Boolean(answers.dataChoice && answers.dataChoice !== 'fresh'));
+  const steps = useMemo(() => ORDER.filter(id => id !== 'data' || bringData), [bringData]);
   const index = Math.max(0, steps.indexOf(step));
   const heading = useRef<HTMLHeadingElement | null>(null);
 
@@ -123,12 +126,15 @@ export function SetupWizard(props: SetupWizardProps) {
 
   async function finish(skipped: boolean) {
     setBusy(true);
+    // Adding an AI later must not start sending dictations to it by surprise:
+    // that has its own switch in Settings.
+    if (!state.rerun && !state.existingUser) await props.applySettings({ formatting: 'raw' });
     try { const done = await api.completeOnboarding?.({ skipped }); if (done) props.onState(done); }
     catch (failure) { setNote(errorText(failure, 'Setup could not be saved. Please try again.')); }
     finally { setBusy(false); }
   }
 
-  // ---- Step 2: data ----
+  // ---- Data ----
   const [sources, setSources] = useState<ImportSource[]>([]), [legacyFound, setLegacyFound] = useState(false);
   const [dataChoice, setDataChoice] = useState(answers.dataChoice || 'fresh');
   const [preview, setPreview] = useState<ImportPreview | null>(null), [picked, setPicked] = useState<string[]>([]), [imported, setImported] = useState(answers.importSummary || '');
@@ -159,7 +165,7 @@ export function SetupWizard(props: SetupWizardProps) {
     finally { setBusy(false); }
   }
 
-  // ---- Step 3: microphone ----
+  // ---- Microphone ----
   const microphone = useMicrophone(microphoneId);
   const [sample, setSample] = useState(''), [sampling, setSampling] = useState(false);
   const sampleRecorder = useRef<MediaRecorder | null>(null);
@@ -177,35 +183,7 @@ export function SetupWizard(props: SetupWizardProps) {
     window.setTimeout(() => { if (recorder.state === 'recording') recorder.stop(); }, 4000);
   }
 
-  // ---- Step 5: provider ----
-  const [providers, setProviders] = useState<Provider[]>([]), [kind, setKind] = useState('ollama'), [endpoint, setEndpoint] = useState('http://localhost:11434/v1');
-  const [providerModel, setProviderModel] = useState('llama3.2'), [apiKey, setApiKey] = useState(''), [showKey, setShowKey] = useState(false), [found, setFound] = useState<string[]>([]);
-  const [connection, setConnection] = useState<{ state: 'idle' | 'testing' | 'ok' | 'failed'; text: string }>({ state: 'idle', text: '' });
-  const providerId = answers.providerId || '';
-  const kindInfo = PROVIDER_KINDS.find(item => item.id === kind) || PROVIDER_KINDS[0];
-  const loadProviders = useCallback(async () => { try { setProviders(await window.flow.listProviders()); } catch { /* shown when saving */ } }, []);
-  useEffect(() => { if (step === 'provider' || step === 'done') void loadProviders(); }, [step, loadProviders]);
-  async function connectProvider() {
-    setConnection({ state: 'testing', text: 'Connecting…' }); setFound([]);
-    try {
-      const saved = await window.flow.saveProvider({ id: `${kind}-${Date.now()}`, name: kindInfo.name, provider: kind, baseUrl: endpoint.trim(), model: providerModel.trim() || 'default', apiKey });
-      setApiKey(''); remember({ providerId: saved.id }); await loadProviders(); await props.refreshProviders();
-      try {
-        const models = await window.flow.discoverProviderModels(saved.id);
-        setFound(models);
-        if (models.length && !models.includes(providerModel.trim())) { setProviderModel(models[0]); await window.flow.setProviderModel(saved.id, models[0]); }
-        setConnection({ state: 'ok', text: `Connected. ${models.length} model${models.length === 1 ? '' : 's'} available.` });
-        await props.applySettings({ aiProviderId: saved.id });
-      } catch (failure) {
-        await window.flow.removeProvider(saved.id).catch(() => undefined); remember({ providerId: '' }); await loadProviders(); await props.refreshProviders();
-        setConnection({ state: 'failed', text: `${errorText(failure, 'The provider did not respond.')} Nothing was saved.` });
-      }
-    } catch (failure) { setConnection({ state: 'failed', text: errorText(failure, 'The provider could not be saved.') }); }
-  }
-  async function pickProviderModel(name: string) { setProviderModel(name); if (providerId) { await window.flow.setProviderModel(providerId, name).catch(() => undefined); await props.refreshProviders(); } }
-  async function forgetProvider() { if (!providerId) return; await window.flow.removeProvider(providerId).catch(() => undefined); remember({ providerId: '' }); setFound([]); setConnection({ state: 'idle', text: '' }); await loadProviders(); await props.refreshProviders(); }
-
-  // ---- Step 6: model ----
+  // ---- Speech model ----
   const [profile, setProfile] = useState<SystemProfile | null>(null), [chosenModel, setChosenModel] = useState(answers.model || '');
   const [download, setDownload] = useState<{ id: string; model: string; percent: number | null; text: string; state: 'running' | 'failed' | 'cancelled' | 'done' } | null>(null);
   const downloadId = useRef('');
@@ -235,7 +213,7 @@ export function SetupWizard(props: SetupWizardProps) {
   function cancelDownload() { if (downloadId.current) void window.flow.cancelTranscription(downloadId.current).catch(() => undefined); }
   function selectModel(id: string) { setChosenModel(id); const guide = profile?.models.find(item => item.id === id); if (guide?.downloaded) { props.onModel(id); remember({ model: id }); } }
 
-  // ---- Step 7: shortcut ----
+  // ---- Shortcut ----
   const [capturing, setCapturing] = useState(false), [shortcutError, setShortcutError] = useState(''), [tested, setTested] = useState<'idle' | 'waiting' | 'ok'>('idle');
   const currentKey = String(settings.dictationShortcutKey || settings.shortcut || 'CapsLock');
   const style = currentKey === 'CapsLock' && settings.shortcutMode === 'hold' ? 'hold' : 'toggle';
@@ -260,16 +238,16 @@ export function SetupWizard(props: SetupWizardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [capturing]);
   useEffect(() => {
-    if (step !== 'shortcut' || tested !== 'waiting') { props.shortcutProbe.current = null; return; }
+    if (step !== 'microphone' || tested !== 'waiting') { props.shortcutProbe.current = null; return; }
     props.shortcutProbe.current = () => setTested('ok');
     return () => { props.shortcutProbe.current = null; };
   }, [step, tested, props.shortcutProbe]);
 
-  // ---- Step 9: trial dictation ----
+  // ---- Trial dictation ----
   const [trial, setTrial] = useState<'idle' | 'recording' | 'working' | 'done' | 'failed'>('idle'), [trialText, setTrialText] = useState(''), [trialNote, setTrialNote] = useState('');
   const trialRecorder = useRef<MediaRecorder | null>(null), trialStart = useRef(0);
   const readyModel = profile?.models.find(item => item.id === (answers.model || chosenModel) && item.downloaded) || profile?.models.find(item => item.downloaded);
-  const canTry = mode === 'cloud' ? Boolean(providerId || readyModel) : Boolean(readyModel);
+  const canTry = cloud || Boolean(readyModel);
   async function startTrial() {
     setTrialNote('');
     const media = await microphone.open(); const type = getSupportedAudioMimeType();
@@ -286,22 +264,25 @@ export function SetupWizard(props: SetupWizardProps) {
     try {
       if (!blob.size || seconds < 0.4) throw new Error('That was too short to hear. Speak for a second or two.');
       const saved = await window.flow.saveRecording(await blob.arrayBuffer(), blob.type);
-      const result = await window.flow.transcribe(crypto.randomUUID(), saved.path, mode === 'cloud' && !readyModel ? '' : (readyModel?.id || ''), String(settings.language || 'auto'), [], { purpose: 'dictation', durationSeconds: Math.min(86400, seconds) });
+      const result = await window.flow.transcribe(crypto.randomUUID(), saved.path, cloud && !readyModel ? '' : (readyModel?.id || ''), String(settings.language || 'auto'), [], { purpose: 'dictation', durationSeconds: Math.min(86400, seconds) });
       const text = String(result.text || '').trim();
       if (!text) throw new Error('No speech was recognised. Move closer to the microphone and try again.');
-      setTrialText(text); setTrial('done'); remember({ testPassed: true });
+      setTrialText(text); setHeard(text); setTaught(''); setTrial('done'); remember({ testPassed: true });
     } catch (failure) { setTrial('failed'); setTrialNote(errorText(failure, 'The dictation could not be transcribed.')); }
   }
-  function clearTrial() { setTrialText(''); setTrial('idle'); setTrialNote(''); }
-
-  // ---- Step 4 / 8 helpers ----
-  async function chooseMode(value: Mode) {
-    remember({ processingMode: value });
-    await props.applySettings(value === 'cloud' ? { transcriptionEngine: 'cloud' } : value === 'local-ai' ? { transcriptionEngine: 'local' } : { transcriptionEngine: 'local', formatting: 'raw' });
+  function clearTrial() { setTrialText(''); setHeard(''); setTaught(''); setTrial('idle'); setTrialNote(''); }
+  // A name fixed in the box can be remembered, the same way as anywhere else.
+  const [heard, setHeard] = useState(''), [taught, setTaught] = useState('');
+  const fixed = trial === 'done' ? correctedWord(heard, trialText) : null;
+  async function teach() {
+    if (!fixed) return;
+    const replacements = (Array.isArray(settings.replacements) ? settings.replacements : []) as { from: string; to: string }[];
+    const vocabulary = (Array.isArray(settings.vocabulary) ? settings.vocabulary : []) as string[];
+    const ok = await props.applySettings({ replacements: [...replacements.filter(item => item.from.toLocaleLowerCase() !== fixed.from.toLocaleLowerCase()), fixed].slice(-200), vocabulary: vocabulary.includes(fixed.to) || vocabulary.length >= 200 ? vocabulary : [...vocabulary, fixed.to] });
+    if (ok) { setTaught(`Syllorbit will write “${fixed.to}” from now on.`); setHeard(trialText); } else setTrialNote('That word could not be saved.');
   }
-  const retention = Number(settings.retentionDays || 0);
+
   const micLabel = devices.find(item => item.deviceId === microphoneId)?.label || 'System default microphone';
-  const provider = providers.find(item => item.id === providerId);
   const stepNumber = index + 1;
 
   const body: Record<OnboardingStep, ReactNode> = {
@@ -335,8 +316,8 @@ export function SetupWizard(props: SetupWizardProps) {
     </>,
 
     microphone: <>
-      <h1 ref={heading} tabIndex={-1}>Set up your microphone</h1>
-      <p className="sw-lead">Choose the microphone you will speak into, then say a few words to check it is picking you up.</p>
+      <h1 ref={heading} tabIndex={-1}>Your microphone and shortcut</h1>
+      <p className="sw-lead">Say a few words to check that the bars move, then choose how you want to start dictating.</p>
       <div className="sw-card">
         <label className="sw-field"><span>Microphone</span><div className="sw-row"><select aria-label="Microphone" value={microphoneId} onChange={event => { props.onMicrophone(event.target.value); remember({ microphoneId: event.target.value, microphoneLabel: (devices.find(item => item.deviceId === event.target.value)?.label || 'System default').slice(0, 120) }); }}><option value="">System default</option>{devices.map(item => <option key={item.deviceId} value={item.deviceId}>{item.label}</option>)}</select><button type="button" className="sw-button sw-ghost" aria-label="Refresh microphones" onClick={() => void Promise.resolve(props.refreshDevices()).then(() => microphone.open())}><Icon name="refresh" />Refresh</button></div></label>
         <div className="sw-field"><span>Input level</span><Meter level={microphone.level} active={microphone.active} /><small className="sw-hint">{microphone.error ? '' : microphone.active ? (microphone.level > 0.08 ? 'We can hear you.' : 'Say something. The bars should move as you speak.') : 'Opening microphone…'}</small></div>
@@ -345,58 +326,7 @@ export function SetupWizard(props: SetupWizardProps) {
         <div className="sw-row"><button type="button" className="sw-button sw-secondary" disabled={sampling || Boolean(microphone.error)} onClick={() => void recordSample()}><Icon name="mic" />{sampling ? 'Recording 4 seconds…' : 'Record a test'}</button>{sample && !sampling && <audio className="sw-audio" controls src={sample} aria-label="Play back your test recording" />}</div>
         <p className="sw-hint">The test recording stays in memory and is discarded when you leave this step.</p>
       </div>
-    </>,
-
-    processing: <>
-      <h1 ref={heading} tabIndex={-1}>Choose how Syllorbit processes your voice</h1>
-      <p className="sw-lead">You can change this at any time in Settings.</p>
-      <div className="sw-choices" role="radiogroup" aria-label="Processing">
-        <Choice selected={mode === 'local'} onSelect={() => void chooseMode('local')} icon="cpu" title="Local" badge="Recommended" detail="Speech is recognised on this computer. Your audio and text are not sent anywhere." />
-        <Choice selected={mode === 'local-ai'} onSelect={() => void chooseMode('local-ai')} icon="spark" title="Local + optional AI" detail="Speech is recognised on this computer. Text is sent to an AI provider you choose only when you use AI clean-up or AI commands." />
-        <Choice selected={mode === 'cloud'} onSelect={() => void chooseMode('cloud')} icon="cloud" title="Cloud transcription" detail="Audio is sent to the speech service of a provider you choose. Needs your own API key and an internet connection." />
-      </div>
-      <p className="sw-hint"><Icon name="shield" size={15} /> {mode === 'local' ? 'No AI provider is used. Nothing you say leaves this computer for transcription.' : mode === 'local-ai' ? 'Only the transcribed text is shared, and only for the AI features you turn on.' : 'Your audio is processed under the provider’s own privacy policy and pricing, not ours.'}</p>
-    </>,
-
-    provider: <>
-      <h1 ref={heading} tabIndex={-1}>Connect an AI provider</h1>
-      <p className="sw-lead">Optional. {mode === 'cloud' ? 'Cloud transcription needs a provider. Without one, Syllorbit uses local recognition.' : 'You can skip this and dictate locally. Add a provider whenever you want AI clean-up.'}</p>
-      {provider ? <div className="sw-card">
-        <div className="sw-status is-ok" role="status"><Icon name="check" /><span><strong>{provider.name}</strong> is connected · {provider.model}</span><button type="button" className="sw-link" onClick={() => void forgetProvider()}>Remove</button></div>
-        {found.length > 0 && <label className="sw-field"><span>Model</span><select aria-label="Provider model" value={providerModel} onChange={event => void pickProviderModel(event.target.value)}>{found.map(name => <option key={name} value={name}>{name}</option>)}</select></label>}
-      </div> : <div className="sw-card">
-        <div className="sw-segments" role="radiogroup" aria-label="Provider">{PROVIDER_KINDS.map(item => <button key={item.id} type="button" role="radio" aria-checked={kind === item.id} className={kind === item.id ? 'is-selected' : ''} onClick={() => { setKind(item.id); setEndpoint(item.url); setProviderModel(item.model); setConnection({ state: 'idle', text: '' }); }}><strong>{item.name}</strong><small>{item.where}</small></button>)}</div>
-        <label className="sw-field"><span>Endpoint</span><input aria-label="Provider endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} placeholder="https://api.example.com/v1" maxLength={500} spellCheck={false} /></label>
-        {kindInfo.key && <label className="sw-field"><span>API key</span><div className="sw-row"><input aria-label="API key" type={showKey ? 'text' : 'password'} autoComplete="new-password" value={apiKey} onChange={event => setApiKey(event.target.value)} maxLength={4096} spellCheck={false} /><button type="button" className="sw-button sw-ghost" aria-label={showKey ? 'Hide API key' : 'Show API key'} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}><Icon name={showKey ? 'eyeOff' : 'eye'} /></button></div><small className="sw-hint">Stored encrypted with your operating system’s credential protection. Never written to logs, diagnostics or backups, and never sent to Harvionyx.</small></label>}
-        <label className="sw-field"><span>Model <em>(optional, found automatically)</em></span><input aria-label="Model name" value={providerModel} onChange={event => setProviderModel(event.target.value)} maxLength={128} spellCheck={false} /></label>
-        <div className="sw-row"><button type="button" className="sw-button sw-secondary" disabled={connection.state === 'testing' || !endpoint.trim() || (kindInfo.key && !apiKey.trim())} onClick={() => void connectProvider()}>{connection.state === 'testing' ? 'Testing…' : 'Test and save'}</button>{kindInfo.link && <button type="button" className="sw-link" onClick={() => void api.openLink?.(kindInfo.link)}>{kindInfo.linkLabel}<Icon name="external" size={14} /></button>}</div>
-        {connection.text && <div className={`sw-status ${connection.state === 'ok' ? 'is-ok' : connection.state === 'failed' ? 'is-error' : ''}`} role="status"><Icon name={connection.state === 'ok' ? 'check' : 'info'} /><span>{connection.text}</span></div>}
-      </div>}
-      <p className="sw-hint">{kind === 'ollama' && !provider ? 'Ollama runs on this computer, so no key is needed and nothing is sent to the internet.' : 'Providers are third-party services with their own pricing and privacy terms. Syllorbit is free; any provider charges are between you and them.'}</p>
-    </>,
-
-    model: <>
-      <h1 ref={heading} tabIndex={-1}>Choose your speech recognition model</h1>
-      <p className="sw-lead">{profile ? `This computer has ${profile.memoryGb} GB of memory and ${profile.cpuCount} processor threads${profile.gpuReady ? ', with graphics acceleration' : ''}. ${profile.reason}` : 'Checking this computer…'}</p>
-      <div className="sw-models" role="radiogroup" aria-label="Speech model">
-        {(profile?.models || []).map(item => <button key={item.id} type="button" role="radio" aria-checked={chosenModel === item.id} className={`sw-model${chosenModel === item.id ? ' is-selected' : ''}`} onClick={() => selectModel(item.id)}>
-          <span className="sw-model-name"><strong>{item.name}</strong>{item.recommended && <em>Recommended</em>}{item.downloaded && <em className="is-quiet">Downloaded</em>}</span>
-          <span className="sw-model-facts"><span>{item.sizeGb < 1 ? `${Math.round(item.sizeGb * 1000)} MB` : `${item.sizeGb} GB`}</span><span>{item.speed}</span><span>{item.accuracy}</span><span>{item.languages}</span></span>
-          <small>{item.needs}{!item.fitsMemory ? ' · Needs more memory than this computer has' : !item.fitsDisk ? ' · Not enough free disk space' : ''}</small>
-        </button>)}
-      </div>
-      <div className="sw-card sw-download">
-        {chosenGuide?.downloaded && download?.state !== 'running' ? <div className="sw-status is-ok" role="status"><Icon name="check" /><span><strong>{chosenGuide.name}</strong> is installed and ready.</span></div>
-          : download && download.model === chosenModel && download.state === 'running' ? <><div className="sw-progress" role="progressbar" aria-label="Model download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent ?? undefined}><i style={{ width: `${download.percent ?? 4}%` }} className={download.percent === null ? 'is-unknown' : ''} /></div><div className="sw-row"><span className="sw-hint" aria-live="polite">{download.text}{download.percent !== null ? ` · ${Math.round(download.percent)}%` : ''}</span><button type="button" className="sw-button sw-ghost" onClick={cancelDownload}>Cancel</button></div></>
-          : <><div className="sw-row"><button type="button" className="sw-button sw-secondary" disabled={!chosenGuide || !chosenGuide.fitsDisk} onClick={() => void downloadModel()}><Icon name="download" />{download?.model === chosenModel && (download.state === 'failed' || download.state === 'cancelled') ? 'Retry download' : `Download ${chosenGuide?.name || 'model'}`}</button><span className="sw-hint">One-time download. Afterwards it works without the internet.</span></div>
-            {download?.model === chosenModel && (download.state === 'failed' || download.state === 'cancelled') && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>{download.text}</span></div>}</>}
-      </div>
-      <label className="sw-field sw-inline"><span>Language you speak</span><select aria-label="Language" value={String(settings.language || 'auto')} onChange={event => { remember({ language: event.target.value }); void props.applySettings({ language: event.target.value }); }}><option value="auto">Detect automatically</option>{WHISPER_LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-    </>,
-
-    shortcut: <>
-      <h1 ref={heading} tabIndex={-1}>Choose how to start dictation</h1>
-      <p className="sw-lead">The shortcut works in any application. Click where you want to type, then use it.</p>
+      <h2 className="sw-subhead">Start dictating with</h2>
       <div className="sw-choices" role="radiogroup" aria-label="Dictation shortcut">
         <Choice selected={style === 'hold'} onSelect={() => void setShortcut('CapsLock', 'hold')} icon="keyboard" title="Hold to talk" badge="Recommended" detail="Hold Caps Lock while you speak and release to finish. Caps Lock itself is left as it was." />
         <Choice selected={style === 'toggle' && currentKey === 'Control+Shift+Space'} onSelect={() => void setShortcut('Control+Shift+Space', 'toggle')} icon="mic" title="Press to start and stop" detail="Press Ctrl + Shift + Space once to start and again to finish. Good for longer dictation." />
@@ -411,23 +341,29 @@ export function SetupWizard(props: SetupWizardProps) {
       </div>
     </>,
 
-    preferences: <>
-      <h1 ref={heading} tabIndex={-1}>Make Syllorbit yours</h1>
-      <p className="sw-lead">Sensible, private defaults are already chosen. Change anything now or later in Settings.</p>
-      <div className="sw-card sw-toggles">
-        <Toggle label="Keep dictation history" detail="Saves the text of past dictations on this computer so you can find and reuse it." checked={settings.saveHistory !== false} onChange={value => void props.applySettings({ saveHistory: value })} />
-        <Toggle label="Keep audio recordings" detail="Off by default. When off, dictation audio is deleted as soon as it has been transcribed." checked={settings.saveRecordings === true} onChange={value => void props.applySettings({ saveRecordings: value })} />
-        <label className="sw-toggle"><span><strong>Delete old history and audio</strong><small>Automatically removes saved dictations after this long.</small></span><select aria-label="Automatic deletion" value={String(retention)} onChange={event => void props.applySettings({ retentionDays: Number(event.target.value) })}><option value="0">Never</option><option value="7">After 7 days</option><option value="30">After 30 days</option><option value="90">After 90 days</option><option value="365">After 1 year</option></select></label>
-        <Toggle label="Start Syllorbit when I sign in" detail="Starts quietly in the notification area so your shortcut is always ready." checked={settings.launchAtLogin === true} onChange={value => void props.applySettings({ launchAtLogin: value })} />
-        <Toggle label="Always show the floating indicator" detail="When off, the indicator appears only while you are dictating." checked={settings.showFloatingBarAtRest === true} onChange={value => void props.applySettings({ showFloatingBarAtRest: value })} />
-        {mode !== 'local' && <Toggle label="Tidy my dictation with AI" detail={provider ? `Sends the transcribed text to ${provider.name} to fix punctuation and filler words.` : 'Needs an AI provider. Connect one first, or turn this on later.'} checked={settings.formatting !== 'raw' && Boolean(provider)} onChange={value => void props.applySettings({ formatting: value && provider ? 'clean' : 'raw' })} />}
+    model: <>
+      <h1 ref={heading} tabIndex={-1}>Choose a speech model</h1>
+      <p className="sw-lead">{profile ? `This computer has ${profile.memoryGb} GB of memory and ${profile.cpuCount} processor threads${profile.gpuReady ? ', with graphics acceleration' : ''}. ${profile.reason}` : 'Checking this computer…'}</p>
+      <div className="sw-models" role="radiogroup" aria-label="Speech model">
+        {(profile?.models || []).map(item => <button key={item.id} type="button" role="radio" aria-checked={chosenModel === item.id} className={`sw-model${chosenModel === item.id ? ' is-selected' : ''}`} onClick={() => selectModel(item.id)}>
+          <span className="sw-model-name"><strong>{item.name}</strong>{item.recommended && <em>Recommended</em>}{item.downloaded && <em className="is-quiet">Downloaded</em>}</span>
+          <span className="sw-model-facts"><span>{item.sizeGb < 1 ? `${Math.round(item.sizeGb * 1000)} MB` : `${item.sizeGb} GB`}</span><span>{item.speed}</span><span>{item.accuracy}</span><span>{item.languages}</span></span>
+          <small>{item.needs}{!item.fitsMemory ? ' · Needs more memory than this computer has' : !item.fitsDisk ? ' · Not enough free disk space' : ''}</small>
+        </button>)}
       </div>
-      <div className="sw-field"><span id="sw-theme">Appearance</span><div className="sw-segments" role="radiogroup" aria-labelledby="sw-theme">{[['system', 'Match system'], ['light', 'Light'], ['dark', 'Dark']].map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={settings.theme === id} className={settings.theme === id ? 'is-selected' : ''} onClick={() => void props.applySettings({ theme: id })}><strong>{label}</strong></button>)}</div></div>
+      <div className="sw-card sw-download">
+        {chosenGuide?.downloaded && download?.state !== 'running' ? <div className="sw-status is-ok" role="status"><Icon name="check" /><span><strong>{chosenGuide.name}</strong> is installed and ready.</span></div>
+          : download && download.model === chosenModel && download.state === 'running' ? <><div className="sw-progress" role="progressbar" aria-label="Model download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={download.percent ?? undefined}><i style={{ width: `${download.percent ?? 4}%` }} className={download.percent === null ? 'is-unknown' : ''} /></div><div className="sw-row"><span className="sw-hint" aria-live="polite">{download.text}{download.percent !== null ? ` · ${Math.round(download.percent)}%` : ''}</span><button type="button" className="sw-button sw-ghost" onClick={cancelDownload}>Cancel</button></div></>
+          : <><div className="sw-row"><button type="button" className="sw-button sw-secondary" disabled={!chosenGuide || !chosenGuide.fitsDisk} onClick={() => void downloadModel()}><Icon name="download" />{download?.model === chosenModel && (download.state === 'failed' || download.state === 'cancelled') ? 'Retry download' : `Download ${chosenGuide?.name || 'model'}`}</button><span className="sw-hint">{chosenGuide ? `One download of ${chosenGuide.sizeGb < 1 ? `${Math.round(chosenGuide.sizeGb * 1000)} MB` : `${chosenGuide.sizeGb} GB`}, about ${Math.max(1, Math.round(chosenGuide.sizeGb * 8000 / 50 / 60))} min at 50 Mbit/s. It is kept in Syllorbit’s folder on this computer and works without the internet.` : ''}</span></div>
+            {download?.model === chosenModel && (download.state === 'failed' || download.state === 'cancelled') && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>{download.text}</span></div>}</>}
+      </div>
+      <label className="sw-field sw-inline"><span>Language you speak</span><select aria-label="Language" value={String(settings.language || 'auto')} onChange={event => { remember({ language: event.target.value }); void props.applySettings({ language: event.target.value }); }}><option value="auto">Detect automatically</option>{WHISPER_LANGUAGES.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
     </>,
 
     try: <>
       <h1 ref={heading} tabIndex={-1}>Let’s try your first dictation</h1>
-      <p className="sw-lead">Press the button, say a sentence, then stop. Your words appear below, recognised by {mode === 'cloud' && !readyModel ? 'your cloud provider' : `the ${readyModel?.name || 'local'} model on this computer`}.</p>
+      <p className="sw-lead">Press the button and read this aloud, or say anything you like. {cloud ? 'Your speech provider writes it down.' : 'It is written down on this computer.'}</p>
+      <blockquote className="sw-sample">{SAMPLE}</blockquote>
       {!canTry ? <div className="sw-status is-error" role="alert"><Icon name="info" /><span>No speech model is installed yet, so there is nothing to test with.</span><button type="button" className="sw-link" onClick={() => go('model')}>Download a model</button></div>
         : <div className="sw-card sw-trial">
           <div className="sw-row sw-trial-controls">
@@ -437,7 +373,7 @@ export function SetupWizard(props: SetupWizardProps) {
           </div>
           <label className="sw-field"><span>What Syllorbit heard</span><textarea aria-label="Transcription" rows={4} value={trialText} onChange={event => setTrialText(event.target.value)} placeholder={trial === 'recording' ? 'Listening…' : trial === 'working' ? 'Transcribing…' : 'Your words will appear here. You can edit them.'} /></label>
           {(trialNote || microphone.error) && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>{trialNote || microphone.error}</span></div>}
-          {trial === 'done' && <div className="sw-status is-ok" role="status"><Icon name="check" /><span>That worked. Dictation is ready.</span><button type="button" className="sw-link" onClick={clearTrial}>Clear</button></div>}
+          {trial === 'done' && <div className="sw-status is-ok" role="status"><Icon name="check" /><span>{taught || (fixed ? `Write “${fixed.to}” instead of “${fixed.from}” from now on?` : 'That worked. If a name is wrong, correct it above and Syllorbit can learn it.')}</span>{fixed && !taught ? <button type="button" className="sw-link" onClick={() => void teach()}>Learn it</button> : <button type="button" className="sw-link" onClick={clearTrial}>Clear</button>}</div>}
         </div>}
       <p className="sw-hint">Elsewhere, click into any text field and {settings.shortcutMode === 'hold' ? 'hold' : 'press'} <kbd>{describeShortcut(currentKey)}</kbd>.</p>
     </>,
@@ -445,23 +381,22 @@ export function SetupWizard(props: SetupWizardProps) {
     done: <>
       <div className="sw-done-mark" aria-hidden="true"><Icon name="check" size={28} /></div>
       <h1 ref={heading} tabIndex={-1}>You’re ready to go.</h1>
-      <p className="sw-lead">Here is how Syllorbit is set up. Everything can be changed in Settings.</p>
+      <p className="sw-lead">Here is how Syllorbit is set up. You can change it in Settings, where you can also add an AI service, start Syllorbit when you sign in, or choose what is kept.</p>
       <dl className="sw-summary">
         <div><dt>Microphone</dt><dd>{micLabel}</dd></div>
-        <div><dt>Processing</dt><dd>{mode === 'local' ? 'Local' : mode === 'local-ai' ? 'Local + optional AI' : 'Cloud transcription'}</dd></div>
-        <div><dt>Speech model</dt><dd>{readyModel ? readyModel.name : mode === 'cloud' && provider ? 'Cloud provider' : 'Not installed yet'}</dd></div>
-        <div><dt>AI provider</dt><dd>{provider ? `${provider.name} · ${provider.model}` : 'None'}</dd></div>
+        <div><dt>Speech is processed</dt><dd>{cloud ? 'By your speech provider' : 'On this computer'}</dd></div>
+        <div><dt>Speech model</dt><dd>{readyModel ? readyModel.name : cloud ? 'Speech provider' : 'Not installed yet'}</dd></div>
         <div><dt>Shortcut</dt><dd>{describeShortcut(currentKey)} · {settings.shortcutMode === 'hold' ? 'hold to talk' : 'press to start and stop'}</dd></div>
         <div><dt>History</dt><dd>{settings.saveHistory !== false ? 'Kept on this computer' : 'Not kept'}</dd></div>
         <div><dt>Audio recordings</dt><dd>{settings.saveRecordings ? 'Kept on this computer' : 'Deleted after transcription'}</dd></div>
         <div><dt>First dictation</dt><dd>{answers.testPassed ? 'Passed' : 'Not tested'}</dd></div>
       </dl>
-      {!readyModel && !(mode === 'cloud' && provider) && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>Dictation will not work until a speech model is installed.</span><button type="button" className="sw-link" onClick={() => go('model')}>Download one now</button></div>}
+      {!readyModel && !cloud && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>Dictation will not work until a speech model is installed.</span><button type="button" className="sw-link" onClick={() => go('model')}>Download one now</button></div>}
     </>,
   };
 
   const last = step === 'done', first = step === 'welcome';
-  const nextLabel = first ? 'Get started' : last ? 'Open Syllorbit' : step === 'provider' && !provider ? 'Skip for now' : step === 'try' && !answers.testPassed ? 'Skip test' : 'Continue';
+  const nextLabel = first ? 'Get started' : last ? 'Open Syllorbit' : step === 'try' && !answers.testPassed ? 'Skip test' : 'Continue';
   return <div className="setup-wizard" data-theme={theme} role="dialog" aria-modal="true" aria-label="Syllorbit setup">
     <header className="sw-top">
       <div className="sw-brand"><img src={theme === 'dark' ? symbolDark : symbolLight} alt="" /><span>Syllorbit</span></div>
@@ -470,7 +405,7 @@ export function SetupWizard(props: SetupWizardProps) {
     </header>
     <main className={`sw-body sw-step-${step}`} key={step}>{body[step]}{note && <div className="sw-status is-error" role="alert"><Icon name="info" /><span>{note}</span></div>}</main>
     <footer className="sw-foot">
-      {first ? <button type="button" className="sw-button sw-ghost" onClick={() => { setDataChoice('syllorbit-backup'); go('data'); }}>Restore or import existing data</button> : <button type="button" className="sw-button sw-ghost" onClick={back}><Icon name="arrowLeft" />Back</button>}
+      {first ? <button type="button" className="sw-button sw-ghost" onClick={() => { setDataChoice('syllorbit-backup'); setBringData(true); go('data'); }}>Restore or import existing data</button> : <button type="button" className="sw-button sw-ghost" onClick={back}><Icon name="arrowLeft" />Back</button>}
       <button type="button" className="sw-button sw-primary sw-next" disabled={busy || (step === 'data' && Boolean(preview))} onClick={() => last ? void finish(false) : next()}>{nextLabel}{!last && <Icon name="arrowRight" />}</button>
     </footer>
   </div>;

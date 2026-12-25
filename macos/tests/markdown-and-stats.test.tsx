@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import Markdown, { parseMarkdown } from '../src/ui/Markdown';
 import { computeStats } from '../src/ui/stats';
-import { appendTranscriptPart, CONTINUATION_MARKER, formatMeetingTranscript, replaceLatestTranscriptPart } from '../src/ui/MeetingNotesPage';
+import { formatMeetingTranscript } from '../src/ui/meeting-tools';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,20 +58,11 @@ describe('dictation statistics', () => {
 
 describe('meeting transcript helpers', () => {
   it('stamps segments and groups them into roughly 30-second paragraphs', () => {
-    const text = formatMeetingTranscript({ text: 'ignored', language: 'en', languageProbability: 1, segments: [
+    const text = formatMeetingTranscript({ text: 'ignored', segments: [
       { start: 0, end: 4, text: ' Welcome everyone.' }, { start: 5, end: 9, text: 'Agenda first.' },
       { start: 31, end: 35, text: 'Budget next.' }, { start: 3700, end: 3705, text: 'Wrap up.' },
     ] }, 60);
     expect(text).toBe('[01:00] Welcome everyone. Agenda first.\n[01:31] Budget next.\n[1:02:40] Wrap up.');
-    expect(formatMeetingTranscript({ text: ' plain text ', language: '', languageProbability: 0 })).toBe('plain text');
-  });
-
-  it('appends recordings and replaces only the latest part on retry', () => {
-    const first = appendTranscriptPart('', '[00:00] Part one.');
-    const both = appendTranscriptPart(first, '[05:00] Part two.');
-    expect(both).toBe(`[00:00] Part one.\n\n${CONTINUATION_MARKER}\n\n[05:00] Part two.`);
-    expect(replaceLatestTranscriptPart(both, '[05:00] Part two, corrected.')).toBe(`[00:00] Part one.\n\n${CONTINUATION_MARKER}\n\n[05:00] Part two, corrected.`);
-    expect(replaceLatestTranscriptPart(first, 'Only part.')).toBe('Only part.');
-    expect(appendTranscriptPart('kept', '  ')).toBe('kept');
+    expect(formatMeetingTranscript({ text: ' plain text ' })).toBe('plain text');
   });
 });

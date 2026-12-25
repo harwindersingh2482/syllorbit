@@ -21,7 +21,8 @@ try {
     (Join-Path $projectRoot 'native\AudioMuteLease.cs') `
     (Join-Path $projectRoot 'native\AudioDucker.cs') `
     (Join-Path $projectRoot 'native\FocusedContext.cs') `
-    (Join-Path $projectRoot 'native\MouseHook.cs')
+    (Join-Path $projectRoot 'native\MouseHook.cs') `
+    (Join-Path $projectRoot 'native\ClipboardKeeper.cs')
   if ($LASTEXITCODE -ne 0) { throw "Native keyboard helper compilation failed with code $LASTEXITCODE" }
   $stream = [System.IO.File]::OpenRead($helper)
   try {

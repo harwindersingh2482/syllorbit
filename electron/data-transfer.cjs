@@ -13,13 +13,14 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { randomUUID } = require('node:crypto');
 const { BRAND } = require('./brand.cjs');
+const { cleanImportedNote, decodeNotesFile, encodeNotesFile } = require('./meeting-notes-store.cjs');
 
 const BACKUP_FORMAT = 'syllorbit-backup';
 const BACKUP_VERSION = 1;
-const MAX_BACKUP_FILE_BYTES = 64 * 1024 * 1024;
-const MAX_BACKUP_BYTES = 256 * 1024 * 1024;
+const MAX_BACKUP_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_BACKUP_BYTES = 480 * 1024 * 1024;
 const MAX_TEXT_IMPORT_BYTES = 3 * 1024 * 1024;
-const LIMITS = Object.freeze({ vocabulary: 200, replacements: 200, snippets: 100, history: 1000, meetingNotes: 500, scratchpad: 50 });
+const LIMITS = Object.freeze({ vocabulary: 200, replacements: 200, snippets: 100, history: Infinity, meetingNotes: Infinity, scratchpad: 50 });
 
 // Preferences that are safe to carry between installs. Deliberately absent:
 // provider ids, transcriptionEngine, contextToAI, launchAtLogin, microphoneId
@@ -79,18 +80,7 @@ function sanitisePayload(data) {
     if (['dictation', 'command', 'transform'].includes(row.purpose)) out.purpose = row.purpose;
     return out;
   });
-  const longText = value => typeof value === 'string' ? value.slice(0, 2000000) : '';
-  const smallJson = (value, fallback) => { try { return JSON.stringify(value).length <= 500000 ? JSON.parse(JSON.stringify(value)) : fallback; } catch { return fallback; } };
-  const meetingNotes = keep(input.meetingNotes, note => {
-    const title = note && text(note.title, 300);
-    if (!title) return null;
-    const stamp = value => typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : new Date(0).toISOString();
-    return { id: safeId(note.id), title, createdAt: stamp(note.createdAt), updatedAt: stamp(note.updatedAt), status: longText(note.transcript) ? 'ready' : 'draft',
-      durationSeconds: Number.isFinite(note.durationSeconds) && note.durationSeconds >= 0 ? Math.min(86400, note.durationSeconds) : 0,
-      recordingPath: '', model: text(note.model, 64), language: text(note.language, 32), transcript: longText(note.transcript), thoughts: longText(note.thoughts),
-      summary: longText(note.summary), summaryType: text(note.summaryType, 40) || 'concise', chat: smallJson(list(note.chat), []), template: text(note.template, 40) || 'general',
-      highlights: smallJson(list(note.highlights), []), actions: smallJson(list(note.actions), []), followUp: longText(note.followUp), translation: null, audioDeleted: true };
-  });
+  const meetingNotes = keep(input.meetingNotes, note => cleanImportedNote(note));
   const scratchpad = keep(input.scratchpad, note => note && typeof note.text === 'string' && note.text.length <= 200000
     ? { id: safeId(note.id), text: note.text, title: typeof note.title === 'string' ? note.title.slice(0, 200) : undefined,
         createdAt: typeof note.createdAt === 'string' ? note.createdAt.slice(0, 40) : undefined, updatedAt: typeof note.updatedAt === 'string' ? note.updatedAt.slice(0, 40) : new Date(0).toISOString() } : null);
@@ -159,18 +149,35 @@ function createDataTransfer({ userDataDir, settings, io, appVersion = '', now = 
   const snapshotDir = path.join(userDataDir, 'import-snapshot');
 
   async function readRows(file) {
-    try { const rows = JSON.parse(await io.readFile(file, 'utf8')); return Array.isArray(rows) ? rows : []; }
+    let rows;
+    try { rows = JSON.parse(await io.readFile(file, 'utf8')); }
     catch (error) { if (error && error.code === 'ENOENT') return []; throw new Error(`${path.basename(file)} could not be read, so nothing was changed.`); }
+    if (!Array.isArray(rows)) throw new Error(`${path.basename(file)} is in a format this version cannot read, so nothing was changed.`);
+    return rows;
+  }
+  // Meeting notes have a versioned file. Rows this version cannot read are
+  // kept with it, never lost by an import.
+  async function readNotes() {
+    let raw;
+    try { raw = await io.readFile(files.meetingNotes, 'utf8'); }
+    catch (error) { if (error && error.code === 'ENOENT') return { notes: [], unreadable: [] }; throw error; }
+    return decodeNotesFile(raw);
+  }
+  async function writeNotes(state) {
+    const temp = `${files.meetingNotes}.${process.pid}.tmp`;
+    await io.writeFile(temp, encodeNotesFile(state), { encoding: 'utf8', flush: true });
+    await io.rename(temp, files.meetingNotes);
   }
   async function writeRows(file, rows) {
     const temp = `${file}.${process.pid}.tmp`;
-    await io.writeFile(temp, JSON.stringify(rows), { encoding: 'utf8' });
+    await io.writeFile(temp, JSON.stringify(rows), { encoding: 'utf8', flush: true });
     await io.rename(temp, file);
   }
   const exists = async file => { try { await io.stat(file); return true; } catch { return false; } };
 
   async function currentState() {
-    return { settings: await settings.get(), history: await readRows(files.history), meetingNotes: await readRows(files.meetingNotes), scratchpad: await readRows(files.scratchpad) };
+    const notes = await readNotes();
+    return { settings: await settings.get(), history: await readRows(files.history), meetingNotes: notes.notes, unreadableNotes: notes.unreadable, scratchpad: await readRows(files.scratchpad) };
   }
 
   // Works out what an import would add, without changing anything.
@@ -204,7 +211,8 @@ function createDataTransfer({ userDataDir, settings, io, appVersion = '', now = 
     if (!request || typeof request.path !== 'string' || !path.isAbsolute(request.path)) throw new Error('Choose a file or folder to import.');
     if (request.kind === 'folder') {
       const read = async name => { try { return JSON.parse(await io.readFile(path.join(request.path, name), 'utf8')); } catch { return null; } };
-      const saved = await read('settings.json'), history = await read('history.json'), notes = await read('meeting-notes.json'), pad = await read('scratchpad.json');
+      const saved = await read('settings.json'), history = await read('history.json'), noteFile = await read('meeting-notes.json'), pad = await read('scratchpad.json');
+      const notes = noteFile ? decodeNotesFile(JSON.stringify(noteFile)).notes : null;
       if (path.resolve(request.path) === path.resolve(userDataDir) || (!saved && !history && !notes && !pad)) throw new Error('No Harvionyx Flow data was found in that folder.');
       const from = saved && typeof saved === 'object' ? saved : {};
       return { source: 'Harvionyx Flow data folder', data: { dictionary: { vocabulary: from.vocabulary, pronunciations: from.pronunciations }, replacements: from.replacements, snippets: from.snippets,
@@ -255,8 +263,16 @@ function createDataTransfer({ userDataDir, settings, io, appVersion = '', now = 
       // History keeps the name of its recording inside a backup only as text; audio itself is not included.
       const backup = { format: BACKUP_FORMAT, formatVersion: BACKUP_VERSION, app: BRAND.productName, appVersion, createdAt: now().toISOString(),
         includesCredentials: false, includesAudio: false, data: payload };
+      if (payload.meetingNotes.length !== state.meetingNotes.length || payload.history.length !== state.history.filter(row => row && typeof row.text === 'string' && row.text.trim()).length) throw new Error('Some entries could not be included, so no backup was written.');
+      const plain = Buffer.from(JSON.stringify(backup), 'utf8');
+      if (plain.length > MAX_BACKUP_BYTES) throw new Error('There is too much data for one backup file. Export or delete some long meeting notes first.');
+      const packed = zlib.gzipSync(plain);
+      if (packed.length > MAX_BACKUP_FILE_BYTES) throw new Error('There is too much data for one backup file. Export or delete some long meeting notes first.');
       const temp = `${outPath}.${process.pid}.tmp`;
-      await io.writeFile(temp, zlib.gzipSync(Buffer.from(JSON.stringify(backup), 'utf8')));
+      await io.writeFile(temp, packed, { flush: true });
+      // A backup only counts once it has been read back and opened.
+      const check = decodeBackup(await io.readFile(temp)).data;
+      if (check.meetingNotes.length !== payload.meetingNotes.length || check.history.length !== payload.history.length) { await io.rm(temp, { force: true }); throw new Error('The backup could not be verified, so it was not saved.'); }
       await io.rename(temp, outPath);
       const counts = { dictionary: payload.dictionary.vocabulary.length, replacements: payload.replacements.length, snippets: payload.snippets.length,
         history: payload.history.length, meetingNotes: payload.meetingNotes.length, scratchpad: payload.scratchpad.length };
@@ -309,11 +325,11 @@ function createDataTransfer({ userDataDir, settings, io, appVersion = '', now = 
           for (const [key, value] of Object.entries(values)) { try { await settings.update({ [key]: value }); added[id] += 1; } catch { /* skipped */ } }
         }
         if (chosen.has('history') && planned.history.added.length) {
-          const rows = [...state.history, ...planned.history.added].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).slice(-LIMITS.history);
+          const rows = [...state.history, ...planned.history.added].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
           await writeRows(files.history, rows);
         }
         if (chosen.has('history')) added.history = planned.history.added.length;
-        if (chosen.has('meetingNotes')) { if (planned.meetingNotes.added.length) await writeRows(files.meetingNotes, [...state.meetingNotes, ...planned.meetingNotes.added]); added.meetingNotes = planned.meetingNotes.added.length; }
+        if (chosen.has('meetingNotes')) { if (planned.meetingNotes.added.length) await writeNotes({ notes: [...state.meetingNotes, ...planned.meetingNotes.added].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), unreadable: state.unreadableNotes }); added.meetingNotes = planned.meetingNotes.added.length; }
         if (chosen.has('scratchpad')) { if (planned.scratchpad.added.length) await writeRows(files.scratchpad, [...state.scratchpad, ...planned.scratchpad.added]); added.scratchpad = planned.scratchpad.added.length; }
       } catch (error) {
         await restoreSnapshot().catch(() => undefined);

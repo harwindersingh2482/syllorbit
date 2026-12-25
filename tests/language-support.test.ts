@@ -54,7 +54,7 @@ describe('language support', () => {
 
   it('allows the podcast recap summary style through the preload', () => {
     const { flow, invoke } = loadPreload();
-    flow.generateMeetingSummary('note-1', 'p1', 'podcast');
-    expect(invoke).toHaveBeenCalledWith('meeting-notes:summary', { id: 'note-1', providerId: 'p1', summaryType: 'podcast' });
+    flow.processMeeting({ id: 'note-1', providerId: 'p1', summaryType: 'podcast', steps: ['recap'] });
+    expect(invoke).toHaveBeenCalledWith('meeting:process', { id: 'note-1', providerId: 'p1', summaryType: 'podcast', steps: ['recap'] });
   });
 });

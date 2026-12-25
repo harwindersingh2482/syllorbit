@@ -3,8 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MeetingNotesPage from '../src/ui/MeetingNotesPage';
-
-const baseNote = { title: 'Meeting', createdAt: '', updatedAt: '', status: 'draft' as const, durationSeconds: 0, recordingPath: '', model: '', language: '', transcript: '', thoughts: '', summary: '', summaryType: 'concise' as const, chat: [] };
+import { emptyNote, meetingFlow } from './support/meeting-flow';
 
 class FakeRecorder {
   static latest: FakeRecorder | null = null;
@@ -41,31 +40,22 @@ describe('quick note started from the floating bar', () => {
   let root: Root;
   let container: HTMLDivElement;
   let flow: Record<string, ReturnType<typeof vi.fn>>;
-  let created = 0;
   const originals = { recorder: globalThis.MediaRecorder, context: globalThis.AudioContext, devices: navigator.mediaDevices };
 
   function render(token: number) {
     return act(async () => {
-      root.render(<MeetingNotesPage quickStartToken={token} hidden={false} providerId="" providerName="" model="base" language="auto" vocabulary={[]} microphoneId="" downloadedModels={['base']} onRecordingChange={vi.fn()} onMessage={vi.fn()} />);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      root.render(<MeetingNotesPage quickStartToken={token} computerSound="on" hidden={false} providerId="" providerName="" model="base" language="auto" vocabulary={[]} microphoneId="" downloadedModels={['base']} onRecordingChange={vi.fn()} onMessage={vi.fn()} />);
+      await new Promise(resolve => setTimeout(resolve, 5));
     });
   }
 
   beforeEach(() => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    connections.length = 0; created = 0;
+    connections.length = 0;
     globalThis.MediaRecorder = FakeRecorder as unknown as typeof MediaRecorder;
     globalThis.AudioContext = realisticAudioContext() as unknown as typeof AudioContext;
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn(async () => stream()), getDisplayMedia: vi.fn(async () => stream(true, true)) } });
-    const existing = { ...baseNote, id: 'old', title: 'Earlier meeting', recordingPath: 'C:\\old.webm' };
-    flow = {
-      listMeetingNotes: vi.fn(async () => [existing]),
-      createMeetingNote: vi.fn(async (title: string) => ({ ...baseNote, id: `new-${++created}`, title })),
-      updateMeetingNote: vi.fn(async (id: string, patch: Record<string, unknown>) => ({ ...baseNote, id, ...patch })),
-      deleteMeetingNote: vi.fn(), enableMeetingCapture: vi.fn(async (enabled: boolean) => ({ enabled })), pauseShortcutsForMeeting: vi.fn(async (paused: boolean) => ({ paused })),
-      setRecordingLevel: vi.fn(async () => ({})), setIndicatorState: vi.fn(async () => ({})), onTranscriptionProgress: vi.fn(() => () => undefined),
-      saveRecording: vi.fn(), transcribe: vi.fn(), copyText: vi.fn(), generateMeetingSummary: vi.fn(), askMeetingNote: vi.fn(),
-    };
+    flow = meetingFlow([emptyNote({ id: 'old', title: 'Earlier meeting' })]).flow as unknown as typeof flow;
     Object.assign(window, { flow });
     container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   });
@@ -80,18 +70,19 @@ describe('quick note started from the floating bar', () => {
 
   it('does nothing until the bar asks for a note', async () => {
     await render(0);
-    expect(flow.createMeetingNote).not.toHaveBeenCalled();
+    expect(flow.startMeetingRecording).not.toHaveBeenCalled();
     expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
   });
 
   it('creates a new note and starts recording it without reusing the selected note', async () => {
     await render(1);
-    expect(flow.createMeetingNote).toHaveBeenCalledOnce();
+    expect(flow.startMeetingRecording).toHaveBeenCalledOnce();
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
     expect(navigator.mediaDevices.getDisplayMedia).toHaveBeenCalledOnce();
     expect(FakeRecorder.latest?.state).toBe('recording');
     expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.textContent).toContain('Stop and process');
+    expect(flow.startMeetingRecording).toHaveBeenCalledWith(expect.objectContaining({ noteId: '' }));
+    expect(container.querySelector('[aria-label="Recording now"]')).not.toBeNull();
   });
 
   it('feeds the level meter from the gain nodes, never from the recording destination', async () => {
@@ -104,7 +95,7 @@ describe('quick note started from the floating bar', () => {
   it('does not start a second recording while one is already running', async () => {
     await render(1);
     await render(2);
-    expect(flow.createMeetingNote).toHaveBeenCalledOnce();
+    expect(flow.startMeetingRecording).toHaveBeenCalledOnce();
     expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce();
   });
 });

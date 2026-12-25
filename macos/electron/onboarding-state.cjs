@@ -4,7 +4,7 @@
 const path = require('node:path');
 
 const ONBOARDING_VERSION = 1;
-const STEP_IDS = Object.freeze(['welcome', 'data', 'microphone', 'processing', 'provider', 'model', 'shortcut', 'preferences', 'try', 'done']);
+const STEP_IDS = Object.freeze(['welcome', 'data', 'microphone', 'model', 'try', 'done']);
 const UPDATE_KEYS = new Set(['step', 'answers']);
 // Only harmless choices are stored here. Secrets (API keys) never are.
 const ANSWER_KEYS = new Set(['dataChoice', 'microphoneId', 'microphoneLabel', 'processingMode', 'providerId', 'model', 'language',

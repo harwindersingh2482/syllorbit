@@ -13,6 +13,7 @@ const { createRecordingIndicator } = require('../electron/recording-indicator.cj
     pollHover: () => boolean; getHovered: () => boolean;
     close: () => void; getMode: () => string;
     loadPosition?: (pos: { x: number; y: number }) => void;
+    say: (text: string) => boolean;
     getCustomPosition?: () => { x: number; y: number } | null;
   };
 };
@@ -83,13 +84,33 @@ describe('floating recording indicator', () => {
     expect(controller.getMode()).toBe('resting');
   });
 
-  it('collapses to a quiet status line during transcription instead of showing an empty dark pill', () => {
+  it('shrinks to one quiet word during transcription instead of showing an empty dark pill', () => {
     const { controller, win } = setup();
     controller.setMode('recording');
     controller.setMode('processing');
-    expect(win.getBounds()).toMatchObject({ width: 48, height: 36 });
+    expect(win.getBounds()).toMatchObject({ width: 108, height: 36 });
     expect(win.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true);
     expect(controller.getMode()).toBe('processing');
+  });
+
+  it('shows how a dictation ended for a moment, without holding up the next one', () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, webContents } = setup();
+      const last = () => webContents.send.mock.calls.filter(call => call[0] === 'recording:indicator-update').at(-1)![1];
+      expect(controller.say('Paste requested in Notepad')).toBe(false);
+      controller.setMode('recording'); controller.setMode('processing');
+      expect(controller.say('Paste requested in Notepad')).toBe(true);
+      expect(last()).toMatchObject({ say: 'Paste requested in Notepad' });
+      controller.setMode('resting');
+      expect(last()).toMatchObject({ mode: 'processing', say: 'Paste requested in Notepad' });
+      vi.advanceTimersByTime(2500);
+      expect(controller.getMode()).toBe('resting'); expect(last().say).toBeUndefined();
+      controller.setMode('processing'); controller.say('Paste requested'); controller.setMode('recording');
+      expect(controller.getMode()).toBe('recording'); expect(last().say).toBeUndefined();
+      vi.advanceTimersByTime(5000);
+      expect(controller.getMode()).toBe('recording');
+    } finally { vi.useRealTimers(); }
   });
 
   it('accepts start, stop, cancel and snap actions only from the indicator window', () => {

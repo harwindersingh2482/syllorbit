@@ -19,6 +19,31 @@ internal static class FocusedContext
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    // Windows ignores typing sent to a window with more rights than this app.
+    // Being refused that window's token is how it shows; nothing is bypassed.
+    private static bool IsMorePrivileged(IntPtr window)
+    {
+        uint processId;
+        GetWindowThreadProcessId(window, out processId);
+        if (processId == 0) return false;
+        IntPtr process = OpenProcess(0x1000, false, processId);
+        if (process == IntPtr.Zero) return Marshal.GetLastWin32Error() == 5;
+        try
+        {
+            IntPtr token;
+            if (OpenProcessToken(process, 0x0008, out token)) { CloseHandle(token); return false; }
+            return Marshal.GetLastWin32Error() == 5;
+        }
+        finally { CloseHandle(process); }
+    }
+
     private static string Escape(string value)
     {
         var builder = new System.Text.StringBuilder();
@@ -105,7 +130,8 @@ internal static class FocusedContext
         if (sensitive) field = "sensitive";
         Console.Out.WriteLine("{\"windowId\":\"" + window.ToInt64().ToString() +
             "\",\"inspected\":" + (inspected ? "true" : "false") + ",\"field\":\"" + field + "\",\"control\":\"" + Escape(control) +
-            "\",\"fieldId\":\"" + Escape(id) + "\",\"selection\":\"" + selection + "\"}");
+            "\",\"fieldId\":\"" + Escape(id) + "\",\"selection\":\"" + selection +
+            "\",\"elevated\":" + (IsMorePrivileged(window) ? "true" : "false") + "}");
         return 0;
     }
 
