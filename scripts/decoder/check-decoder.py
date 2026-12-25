@@ -4,9 +4,10 @@ import pathlib
 import sys
 
 import av
+from av._core import library_meta
 
 problems = []
-for name, info in sorted(av.library_meta.items()):
+for name, info in sorted(library_meta.items()):
     print(name, ".".join(map(str, info["version"])), "-", info["license"])
     if info["license"] != "LGPL version 2.1 or later":
         problems.append(f"{name} says its licence is {info['license']}")
