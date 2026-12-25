@@ -21,7 +21,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Python worker packaging failed ($LASTEXITCODE)" }
   node $builder --win nsis --x64
   if ($LASTEXITCODE -ne 0) { throw "electron-builder failed ($LASTEXITCODE)" }
-  node scripts/check-parts.cjs release/win-unpacked/resources
+  $version = node -p "require('./package.json').version"
+  node scripts/check-parts.cjs release/win-unpacked/resources "release/Syllorbit-$version-x64-Setup.exe"
   if ($LASTEXITCODE -ne 0) { throw "The build holds a part that may not ship ($LASTEXITCODE)" }
   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts\build-branded-setup.ps1
   if ($LASTEXITCODE -ne 0) { throw "Branded setup packaging failed ($LASTEXITCODE)" }

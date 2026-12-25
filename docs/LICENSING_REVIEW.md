@@ -20,9 +20,11 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 | NVIDIA `cudnn64_9.dll` without a licence. | Left out. Nothing in the worker refers to it, and recognition works without it. |
 | Microsoft `DirectML.dll`, not needed and without terms. | Left out. Read-aloud uses the processor only. |
 | `sharp` and libvips (LGPL), never used. | Left out. |
+| Two LGPL plug-ins inside the Windows installer itself, StdUtils and nsis7z, not mentioned anywhere. | Named, with licence texts and source. The other files in the installer were looked at too. |
+| Three MIT frameworks that Electron puts into the Mac app, not mentioned anywhere. | Named, with licence texts. |
 | Most licence texts missing; Mac app never reviewed. | All texts are in `licenses/`; the notices cover all three apps. |
 | Mac package versions were not fixed, so each build could differ. | Fixed in `macos/python/requirements-mac.lock.txt`. |
-| Nothing stopped such parts from coming back. | `scripts/check-parts.cjs` stops the build. It also stops at any library it does not know. |
+| Nothing stopped such parts from coming back. | `scripts/check-parts.cjs` stops the build. It also stops at any library it does not know, in the app and in the Windows installer. |
 
 ## Source code for the exact files
 
@@ -35,6 +37,7 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 | FFmpeg in Electron | Commit named by Chromium 144.0.7559.236, plus Electron's one change. Not rebuilt here: that needs a full Chromium build. |
 | lamejs 1.2.7 | A fresh build of the source wrote identical MP3 files in four settings. |
 | tqdm | The published source of both versions used. |
+| StdUtils 1.14, nsis7z 19.00 (installer) | Each file in the installer is byte for byte the one in its maker's archive. StdUtils publishes the matching source next to it; the nsis7z archive holds its own source, and the 7-Zip 19.00 source it builds on is included. Not rebuilt here. |
 
 ## How the licences fit together
 
@@ -61,6 +64,7 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 
 - Intel's redistributable list for the two exact versions, see above. The owner can accept the evidence, ask Intel, or have the file replaced by LLVM's OpenMP runtime (Apache-2.0). A replacement would need new recognition and speed tests on Windows and on an Intel Mac.
 - The LGPL lets people take a program apart to debug their own change to FFmpeg. The notices allow that for everything except the Intel and NVIDIA files in the same program. A lawyer should confirm that this is enough.
+- `WinShell.dll`, a 3 KB helper in the installer, is called "Freeware" by its page and has no licence file. electron-builder puts it into every installer it makes. It only sets the program's name on shortcuts.
 - Voice and speech models are downloaded from Hugging Face. Their licences are what the uploader states.
 - The Windows files are not code-signed and the Mac apps are not notarized. This is not a licence matter.
 - A lawyer has not looked at any of this.
@@ -68,6 +72,6 @@ The causes of the earlier "not ready" verdict are removed or answered. Three thi
 ## For every release
 
 1. After changing any package, update the lock files, `THIRD_PARTY_NOTICES.md` and `licenses/`.
-2. After changing eSpeak NG, FFmpeg, PyAV, Electron, lamejs or tqdm, update `scripts/source/sources.json`, run `make-source-package.py --pin`, and correct `SOURCE_CODE.md`.
+2. After changing eSpeak NG, FFmpeg, PyAV, Electron, electron-builder, lamejs or tqdm, update `scripts/source/sources.json`, run `make-source-package.py --pin`, and correct `SOURCE_CODE.md`.
 3. Build. `check-parts.cjs` runs as part of it.
 4. Publish the source package together with the apps, never later.

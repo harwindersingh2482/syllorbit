@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { checkParts, NOTICES } = require('../scripts/check-parts.cjs');
+const { checkParts, checkShell, checkInstaller, NOTICES } = require('../scripts/check-parts.cjs');
 const LIBRARIES = ['avcodec-62', 'avdevice-62', 'avfilter-11', 'avformat-62', 'avutil-60', 'swresample-6', 'swscale-9'];
 
 describe('parts that may ship', () => {
@@ -28,6 +28,24 @@ describe('parts that may ship', () => {
     const problems = checkParts(folder, { archived: ['\\node_modules\\phonemizer\\dist\\phonemizer.cjs', '\\node_modules\\sharp\\package.json'] });
     expect(problems.join('\n')).toMatch(/x264[\s\S]*cudnn[\s\S]*phonemizer[\s\S]*sharp/);
     expect(problems).toHaveLength(4);
+  });
+
+  it('refuses anything new next to the resources', () => {
+    fs.mkdirSync(path.join(folder, 'win'));
+    expect(checkShell(path.join(folder, 'win'))).toEqual([expect.stringContaining('could not be checked')]);
+    for (const name of ['Syllorbit.exe', 'ffmpeg.dll', 'new.dll', 'version.txt']) put(`win/${name}`);
+    expect(checkShell(path.join(folder, 'win'))).toEqual([expect.stringContaining('new.dll')]);
+    for (const name of ['Electron Framework.framework', 'Mantle.framework', 'ReactiveObjC.framework', 'Squirrel.framework', 'Syllorbit Helper.app', 'Syllorbit Helper (GPU).app', 'Other.framework']) fs.mkdirSync(path.join(folder, 'mac/Frameworks', name), { recursive: true });
+    expect(checkShell(path.join(folder, 'mac'))).toEqual([expect.stringContaining('Other.framework')]);
+  });
+
+  it('refuses installer helpers that are new, changed or missing', () => {
+    const inside = path.join(folder, 'setup');
+    fs.mkdirSync(inside);
+    expect(checkInstaller(inside)).toEqual([expect.stringContaining('nothing could be checked')]);
+    put('setup/$PLUGINSDIR/StdUtils.dll', 'changed');
+    put('setup/$PLUGINSDIR/other.dll');
+    expect(checkInstaller(inside).sort()).toEqual([expect.stringContaining('StdUtils.dll: another version'), expect.stringContaining('other.dll: nobody has checked')]);
   });
 
   it('refuses a library nobody has looked at', () => {

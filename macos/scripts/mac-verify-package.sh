@@ -51,10 +51,15 @@ for packed in node_modules/onnxruntime-node node_modules/@echogarden/espeak-ng-e
 done
 ok "native dependencies are packaged"
 # The newest macOS that any part asks for is the oldest one the app can promise.
+NEEDS="$(mktemp)"
 find "$RES/.." -type f \( -name '*.dylib' -o -name '*.so' -o -name '*.node' -o -perm -u+x \) | while read -r file; do
   needs="$(vtool -show-build "$file" 2>/dev/null | awk '$1=="minos"||$1=="version"{print $2; exit}')"
   if [ -n "$needs" ]; then echo "$needs ${file#"$RES/"}"; fi
-done | sort -rV | awk '++count[$1] <= 3 && ++lines <= 14 {print "INFO needs macOS " $0}'
+done | sort -rV > "$NEEDS"
+awk '++count[$1] <= 3 && ++lines <= 14 {print "INFO needs macOS " $0}' "$NEEDS"
+PROMISED=14
+newest="$(head -1 "$NEEDS" | cut -d. -f1)"
+if [ -n "$newest" ] && [ "$newest" -le "$PROMISED" ]; then ok "every part runs on macOS $PROMISED"; else fail "a part needs macOS ${newest:-unknown}, the guide promises $PROMISED"; fi
 node ../scripts/check-parts.cjs "$RES" || fail "the app holds a part that may not ship"
 
 codesign --verify --deep --strict "$APP" || fail "app signature does not verify"

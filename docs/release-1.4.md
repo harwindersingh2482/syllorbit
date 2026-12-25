@@ -61,7 +61,8 @@ Later work that was left out on purpose: folders, recipes, live catch-up, multil
 
 | Requirement | State | Check |
 | --- | --- | --- |
-| No GPL video encoders and no unneeded NVIDIA or Microsoft files in the apps | Tested | `scripts/check-parts.cjs` on each built app; `tests/check-parts.test.ts` |
+| No GPL video encoders and no unneeded NVIDIA or Microsoft files in the apps; nothing unknown in the apps or the Windows installer | Tested | `scripts/check-parts.cjs` on each built app and on the installer; `tests/check-parts.test.ts` |
+| The Windows installer holds exactly the files that were checked | Tested | Unpacked without running it: all 856 files identical to the checked app |
 | Our own audio decoder reads the same sound as the old one | Tested | 29 files in 29 kinds (WAV, MP3, M4A, MP4, MOV, MKV, WebM, OGG, Opus, FLAC, AMR and others): every sample identical |
 | One eSpeak NG copy with known source instead of two | Tested | 3,132 phrases and 2,469 words: British English identical; US English writes one sound differently (`oːɹ`, now `ɔːɹ`) and nothing else. Read-aloud in the packaged app was transcribed back correctly |
 | Source code of the exact parts in one file | Tested | `scripts/source/make-source-package.py`; [LICENSING_REVIEW.md](LICENSING_REVIEW.md) says how each source was tied to the shipped file |
@@ -163,6 +164,8 @@ Notes that an earlier version had already dropped at the 500 limit cannot be bro
 ## Correction: macOS 14, not 12
 
 Earlier guides said macOS 12 or newer. The speech part uses ONNX Runtime 1.32.0 on Apple Silicon and NumPy 2.4.6 on both kinds of Mac in versions made for macOS 14. The public 1.3.0 app was built with the same ones. The app may open on macOS 12 and 13, but speech to text cannot be expected to work there. The guide, the release notes and the website text now say macOS 14.
+
+The small helper for the hold key was compiled only for the build computer's own system, macOS 15. It is now made for macOS 12 and newer. The Mac build stops if any part asks for more than macOS 14.
 
 ## Not verified
 

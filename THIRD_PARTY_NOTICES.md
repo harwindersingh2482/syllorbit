@@ -13,7 +13,7 @@ The Windows and Mac apps also contain the parts listed here. Each keeps its own 
 | `licenses/texts/` | GPL-3.0, GPL-2.0, LGPL-3.0, LGPL-2.1, Apache-2.0, GCC Runtime Library Exception 3.1 |
 | `licenses/npm/` | Licence files of the Node packages |
 | `licenses/python/` | Licence files of the Python packages and what is built into them |
-| `licenses/runtime/` | Python, OpenSSL, ncurses, FFmpeg, MinGW-w64, Electron, elevate |
+| `licenses/runtime/` | Python, OpenSSL, ncurses, FFmpeg, MinGW-w64, Electron and its Mac frameworks, elevate, and the Windows installer with its plug-ins |
 | `licenses/vendor/` | Intel and NVIDIA licences |
 
 ## 1. How this list was made
@@ -31,6 +31,7 @@ Where a part ships:
 - **unpacked** = `resources/app.asar.unpacked/node_modules/...`
 - **whisper** = `resources/whisper/`, the separate program that recognises speech
 - **app root** = next to the main program
+- **Setup** = in the Windows installer; the uninstaller holds the same files except nsis7z
 - **runtime download** = not in the app; fetched by the user's computer when a feature is first used
 
 ## 2. Component table
@@ -43,8 +44,13 @@ Where a part ships:
 | Chromium and its libraries, including ANGLE, SwiftShader, Vulkan loader, ICU, V8 | 144.0.7559.236 | BSD-3-Clause and many others; full list in `LICENSES.chromium.html` | app root | https://www.chromium.org |
 | FFmpeg in Electron (`ffmpeg.dll`, `libffmpeg.dylib`) | Chromium's copy, commit e18f48eba6b3 | LGPL-2.1-or-later; see section 5 | app root | https://chromium.googlesource.com/chromium/third_party/ffmpeg |
 | Microsoft DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`), `d3dcompiler_47.dll` (Windows) | 1.8.2505.0 / 101.7.2308.24 / 10.0.26100.4654 | Ship as part of Electron and are covered by `LICENSES.chromium.html` | app root | https://github.com/microsoft/DirectXShaderCompiler |
+| Squirrel.Mac, Mantle, ReactiveObjC (Mac, part of Electron; Syllorbit does not use them) | commits 0e5d146ba131, 78d3966b3c33, 74ab5baccc6f | MIT (`licenses/runtime/Squirrel.Mac-LICENSE.txt`, `Mantle-LICENSE.txt`, `ReactiveObjC-LICENSE.txt`) | `Contents/Frameworks` | https://github.com/Squirrel/Squirrel.Mac, https://github.com/Mantle/Mantle, https://github.com/ReactiveCocoa/ReactiveObjC |
 | `elevate.exe` (Windows, added by electron-builder) | 1.0.0.2894 | MIT, Johannes Passing | resources | https://github.com/jpassing/elevate |
-| NSIS installer program (Windows) | 3.0.4.1 | Zlib-style NSIS licence | the Setup file | https://nsis.sourceforge.io |
+| NSIS installer program with `System.dll`, `nsDialogs.dll`, `nsExec.dll` (Windows) | 3.0.4.1 | Zlib-style NSIS licence (`licenses/runtime/NSIS-COPYING.txt`) | Setup | https://nsis.sourceforge.io |
+| StdUtils plug-in (Windows) | 1.14 | LGPL-2.1-or-later; see section 5 | Setup | https://github.com/lordmulder/stdutils |
+| nsis7z plug-in, with 7-Zip code (Windows) | 19.00 | LGPL-2.1-or-later; see section 5 | Setup | https://nsis.sourceforge.io/Nsis7z_plug-in |
+| UAC plug-in (Windows) | 0.2.4c | Zlib (`licenses/runtime/UAC-plug-in-LICENSE.txt`) | Setup | https://nsis.sourceforge.io/UAC_plug-in |
+| WinShell plug-in (Windows) | 20121005 | "Freeware", as its page says; it has no licence file | Setup | https://nsis.sourceforge.io/WinShell_plug-in |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | asar (also compiled into `dist/assets/main-*.js`) | https://github.com/facebook/react |
 
 ### 2.2 Text-to-speech and MP3 export (Node)
@@ -186,13 +192,15 @@ Reading text aloud uses eSpeak NG, copyright (C) Jonathan Duddington, Reece H. D
 
 Syllorbit replaces one step of `kokoro-js` while it runs: speech sounds come from the eSpeak NG copy in section 3, not from the `phonemizer` package.
 
-## 5. FFmpeg and lamejs (LGPL)
+## 5. FFmpeg, lamejs and the installer plug-ins (LGPL)
 
 Syllorbit uses these libraries under the GNU Lesser General Public License. All of them stay separate files that you can replace; `SOURCE_CODE.md` says how. You may change them for your own use and take the app apart to debug such changes.
 
 - **FFmpeg 8.1.4** in the speech worker, copyright (c) 2000-2026 the FFmpeg developers, LGPL-2.1-or-later. Harvionyx builds it from the unchanged release without GPL parts and without outside codec libraries. It only reads audio.
 - **FFmpeg in Electron**, LGPL-2.1-or-later, built by the Electron project from Chromium's copy.
 - **lamejs 1.2.7**, LGPL-3.0, a JavaScript version of the LAME MP3 encoder (https://lame.sourceforge.io). It writes MP3 files.
+- **StdUtils 1.14**, Copyright (C) 2004-2018 LoRd_MuldeR, LGPL-2.1-or-later. An unchanged plug-in of the Windows installer; its author allows that in any installer (`licenses/runtime/StdUtils-LICENSE.txt`).
+- **nsis7z 19.00**, by Nik Medved, Marek Mizanin and Stuart Welch, with code from 7-Zip, Copyright (C) 1999-2019 Igor Pavlov, LGPL-2.1-or-later. An unchanged plug-in that unpacks the app during installation. It holds no RAR code (`licenses/runtime/nsis7z-LICENSE.txt`).
 
 Licence texts: `licenses/texts/LGPL-2.1.txt`, `licenses/texts/LGPL-3.0.txt`, `licenses/texts/GPL-3.0.txt`, `licenses/runtime/FFmpeg-LICENSE.md`. FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
 

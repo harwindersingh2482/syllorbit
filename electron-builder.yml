@@ -17,6 +17,7 @@ files:
   - '!node_modules/onnxruntime-node/bin/napi-v3/win32/x64/DirectML.dll'
   # Replaced by electron/voice-parts.cjs, which explains why.
   - '!node_modules/phonemizer/**'
+  - '!node_modules/@breezystack/lamejs/doc/**'
   - '!node_modules/sharp/**'
   - '!node_modules/@img/**'
 # Native voice libraries must sit on disk next to their DLLs, not inside the archive.
