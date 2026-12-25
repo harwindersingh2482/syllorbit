@@ -41,3 +41,4 @@ benchmarks/voice/
 .decoder-build/
 python/wheels/
 macos/.decoder-build/
+HarvionyxWhisperWorker.spec
