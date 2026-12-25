@@ -13,7 +13,7 @@ The Windows and Mac apps also contain the parts listed here. Each keeps its own 
 | `licenses/texts/` | GPL-3.0, GPL-2.0, LGPL-3.0, LGPL-2.1, Apache-2.0, GCC Runtime Library Exception 3.1 |
 | `licenses/npm/` | Licence files of the Node packages |
 | `licenses/python/` | Licence files of the Python packages and what is built into them |
-| `licenses/runtime/` | Python, OpenSSL, FFmpeg, MinGW-w64, Electron, elevate |
+| `licenses/runtime/` | Python, OpenSSL, ncurses, FFmpeg, MinGW-w64, Electron, elevate |
 | `licenses/vendor/` | Intel and NVIDIA licences |
 
 ## 1. How this list was made
@@ -115,9 +115,11 @@ Where the Windows and Mac apps use different versions, both are given. The licen
 | Component | Windows | Mac | Licence (SPDX) | Upstream |
 |---|---|---|---|---|
 | CPython and its standard library | 3.11.9 | 3.11.9 | PSF-2.0 | https://www.python.org |
-| OpenSSL | 3.0.13 | as in Python 3.11.9 | Apache-2.0 | https://www.openssl.org |
+| OpenSSL | 3.0.13 | 3.0.13 | Apache-2.0 | https://www.openssl.org |
 | libffi, bzip2 | as in Python 3.11.9 | same | MIT; bzip2 licence (both in the Python licence file) | https://www.python.org |
-| SQLite | 3.45.1 | as in Python 3.11.9 | Public domain | https://www.sqlite.org |
+| SQLite | 3.45.1 | 3.45.1 | Public domain | https://www.sqlite.org |
+| XZ (liblzma, inside Python) | as in Python 3.11.9 | 5.2.3 | Public domain | https://tukaani.org/xz/ |
+| ncurses | not used | 5.9 | MIT-style (`licenses/runtime/ncurses-LICENSE.txt`) | https://invisible-island.net/ncurses/ |
 | Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`) | 14.x | not used | Microsoft redistributable terms; see section 10 | https://visualstudio.microsoft.com |
 | PyInstaller start program | 6.22.3 | 6.22.3 | GPL-2.0-or-later with an exception that allows apps under any licence | https://pyinstaller.org |
 | faster-whisper | 1.2.1 | 1.2.1 | MIT | https://github.com/SYSTRAN/faster-whisper |
@@ -131,7 +133,7 @@ Where the Windows and Mac apps use different versions, both are given. The licen
 | PyAV, built by Harvionyx | 18.1.1 | 18.1.1 | BSD-3-Clause | https://github.com/PyAV-Org/PyAV |
 | FFmpeg, built by Harvionyx | 8.1.4 | 8.1.4 | LGPL-2.1-or-later; see section 5 | https://ffmpeg.org |
 | NumPy | 2.4.6 | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
-| OpenBLAS with LAPACK (inside NumPy) | as in NumPy 2.4.6 | same, where used | BSD-3-Clause; includes the GCC runtime under GPL-3.0-or-later WITH GCC-exception-3.1 (all in NumPy's licence file) | https://github.com/OpenMathLib/OpenBLAS |
+| OpenBLAS with LAPACK (inside NumPy) | as in NumPy 2.4.6 | not used; macOS has its own | BSD-3-Clause; includes the GCC runtime under GPL-3.0-or-later WITH GCC-exception-3.1 (all in NumPy's licence file) | https://github.com/OpenMathLib/OpenBLAS |
 | ONNX Runtime (Python) | 1.32.0 | 1.32.0; 1.23.2 on Intel Macs | MIT | https://github.com/microsoft/onnxruntime |
 | tokenizers | 0.23.3 | 0.23.3 | Apache-2.0 | https://github.com/huggingface/tokenizers |
 | huggingface_hub | 2.4.0 | 2.8.0 | Apache-2.0 | https://github.com/huggingface/huggingface_hub |

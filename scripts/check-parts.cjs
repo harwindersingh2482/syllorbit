@@ -18,7 +18,7 @@ const KNOWN = [
   /^elevate\.exe$/, /^HarvionyxKeyboardHook\.exe$/, /^HarvionyxWhisperWorker(\.exe)?$/,
   /^(lib)?ctranslate2(\.\d+)*\.(dll|dylib)$/, /^libiomp5(md)?\.(dll|dylib)$/,
   /^onnxruntime(_providers_shared)?\.dll$/, /^libonnxruntime(\.\d+)*\.dylib$/, /^onnxruntime_binding\.node$/,
-  /^lib(scipy_openblas64_|gfortran|quadmath|gcc_s)[-.\w]*\.(dll|dylib)$/,
+  /^libscipy_openblas64_[-.\w]*\.(dll|dylib)$/, /^libncursesw\.5\.dylib$/,
   /^python3(11)?\.dll$/, /^libpython3\.11\.dylib$/, /^lib(crypto|ssl)[-.]3\.(dll|dylib)$/, /^libffi-8\.dll$/, /^sqlite3\.dll$/,
   /^(msvcp140(_1)?|vcruntime140(_1)?)(-\w+)?\.dll$/i,
 ];

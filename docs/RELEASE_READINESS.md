@@ -1,5 +1,7 @@
 # Release readiness: Syllorbit 1.0.0
 
+> Licence points in this older report are out of date. The current state is in [LICENSING_REVIEW.md](LICENSING_REVIEW.md) (1.4.0, 25 December 2026).
+
 > This page describes 1.0.0. For 1.4.0 see [release-1.4.md](release-1.4.md).
 
 Date: 9 December 2026.

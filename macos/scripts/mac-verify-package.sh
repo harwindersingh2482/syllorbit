@@ -50,6 +50,11 @@ for packed in node_modules/onnxruntime-node node_modules/@echogarden/espeak-ng-e
   [ -d "$RES/app.asar.unpacked/$packed" ] || fail "missing packaged dependency $packed"
 done
 ok "native dependencies are packaged"
+# The newest macOS that any part asks for is the oldest one the app can promise.
+find "$RES/.." -type f \( -name '*.dylib' -o -name '*.so' -o -name '*.node' -o -perm -u+x \) | while read -r file; do
+  needs="$(vtool -show-build "$file" 2>/dev/null | awk '$1=="minos"||$1=="version"{print $2; exit}')"
+  if [ -n "$needs" ]; then echo "$needs ${file#"$RES/"}"; fi
+done | sort -rV | awk '++count[$1] <= 3 && ++lines <= 14 {print "INFO needs macOS " $0}'
 node ../scripts/check-parts.cjs "$RES" || fail "the app holds a part that may not ship"
 
 codesign --verify --deep --strict "$APP" || fail "app signature does not verify"

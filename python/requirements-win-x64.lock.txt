@@ -1,5 +1,7 @@
 # Exact runtime dependency set observed and import-verified in the current Python 3.11 x64 environment.
 # Refresh this lock only after a successful installation and transcription regression run.
+# av is built by the "Build audio decoder" GitHub job. The one used for 1.4.0 comes from run 51823770318,
+# SHA-256 34ab260dcde87236b1049d9e7bff4026ff5cd9824b7cb703a74459e680b4a359.
 anyio==4.16.0
 av==18.1.1+syllorbit.lgpl
 click==8.5.1
