@@ -26,6 +26,7 @@ import { PausePanel } from './PausePanel';
 import { TeachTermPanel } from './TeachTermPanel';
 import { DictationTracePanel } from './DictationTracePanel';
 import { SecondReading } from './SecondReading';
+import { SettingsRecoveryNotice } from './SettingsRecoveryNotice';
 import { ReviewPanel, type DictationReview } from './ReviewPanel';
 type Device={deviceId:string;label:string}; type Recording={name:string;path:string;savedAt?:string}; type HistoryEntry={review?:DictationReview;id:string;createdAt:string;text:string;recordingName:string;model:string;language:string;durationSeconds?:number;wordCount?:number;appName?:string;purpose?:'dictation'|'command'|'transform';originalText?:string;processingMs?:number;corrections?:number;quality?:{editor?:string;pauseSource?:string;pausesHeard?:number;breaks?:number;reverted?:number;confidence?:number;sttMs?:number;editMs?:number}}; type AppSettings=Required<FlowSettings>; type Provider={id:string;name:string;provider:string;baseUrl:string;model:string};
 type Diagnostics={electronVersion:string;platform:string;architecture:string;electronSandbox:boolean;helper:{available:boolean;running:boolean};shortcut:{shortcut:string|null;mode:string|null;helperRunning:boolean;registered:boolean;held:boolean};microphone:{permission:string}};
@@ -384,6 +385,7 @@ export default function App(){
      <div className="header-actions"><span className="local-pill"><i/> {cloudSpeech?'Cloud speech':'Local Whisper'} · {settings.formatting==='raw'||!usableProvider?'optional AI':settings.formatting==='clean'?'AI clean-up on':'AI polish on'}</span></div>
    </header>
     {updateInfo?.available&&!updateDismissed&&<div className="update-banner"><SoftwareUpdate info={updateInfo} dismiss={()=>setUpdateDismissed(true)}/></div>}
+    <SettingsRecoveryNotice/>
     {onboarding?.showAnnouncement&&!setupOpen&&<div className="announce-banner" role="status"><span><strong>Harvionyx Flow is now Syllorbit.</strong> Same app, new name. Your settings, history and dictionary are all here.</span><button className="button button-secondary button-small" onClick={()=>void runSetupAgain()}>Review setup</button><button className="button button-quiet button-small" aria-label="Dismiss announcement" onClick={()=>void syllorbit().dismissAnnouncement?.().then(setOnboarding).catch(()=>setOnboarding(current=>current?{...current,showAnnouncement:false}:current))}>Got it</button></div>}
     <div className="status-line" role="status"><span>{message}</span><span>{status}</span></div>
     {activePage==='dictate'&&<>

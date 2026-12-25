@@ -60,6 +60,7 @@ html[data-theme="light"] body { background: #f6f6fb; color: #15142b; }
 .recording-symbol img { width: 62%; height: 62%; }
 .update-banner, .announce-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
 .announce-banner span { flex: 1; min-width: 220px; color: var(--text); }
+.settings-recovery code { overflow-wrap: anywhere; user-select: text; }
 .app-footer { letter-spacing: .02em; font-size: 10.5px; }
 
 /* Settings */

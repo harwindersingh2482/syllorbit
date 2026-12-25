@@ -3,7 +3,9 @@
 export type OnboardingStep = 'welcome' | 'data' | 'microphone' | 'model' | 'try' | 'done';
 export type OnboardingAnswers = Partial<{ dataChoice: string; microphoneId: string; microphoneLabel: string; processingMode: string; providerId: string; model: string; language: string; shortcut: string; shortcutMode: string; testPassed: boolean; importSummary: string }>;
 export type OnboardingState = { status: 'pending' | 'in-progress' | 'complete'; step: OnboardingStep; answers: OnboardingAnswers; required: boolean; showAnnouncement: boolean; existingUser: boolean; rerun: boolean; skipped: boolean };
-export type AppInfo = { name: string; attribution: string; publisher: string; website: string; tagline: string; version: string; platform: string; migration: { status: string; from: string; keptOriginalAt: string } };
+// What was wrong with the settings file at the start, and where the old one is kept.
+export type SettingsProblem = { kind: 'values' | 'damaged' | 'unreadable'; copy: string };
+export type AppInfo = { name: string; attribution: string; publisher: string; website: string; tagline: string; version: string; platform: string; settingsProblem?: SettingsProblem | null; migration: { status: string; from: string; keptOriginalAt: string } };
 export type ModelGuide = { id: string; name: string; sizeGb: number; minMemoryGb: number; speed: string; accuracy: string; needs: string; languages: string; recommended: boolean; downloaded: boolean; fitsDisk: boolean; fitsMemory: boolean };
 export type SystemProfile = { recommended: string; reason: string; memoryGb: number; cpuCount: number; cpuName: string; gpuReady: boolean; gpuPackInstalled: boolean; freeDiskGb: number | null; models: ModelGuide[] };
 export type ImportSource = { id: string; supported: boolean; label: string; detail: string };

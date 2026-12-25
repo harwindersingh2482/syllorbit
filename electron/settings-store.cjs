@@ -1,4 +1,5 @@
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const ALLOWED = new Set(['microphoneId', 'meetingAutoStart', 'shortcut', 'shortcutMode', 'language', 'formatting', 'theme', 'vocabulary', 'personalInstructions', 'saveRecordings', 'saveHistory', 'retentionDays', 'aiCommandShortcutEnabled', 'aiCommandSilenceSeconds', 'spokenEmojisEnabled', 'launchAtLogin', 'closeToTray', 'showFloatingBarAtRest', 'muteSystemAudioWhileRecording', 'transcriptionEngine', 'transcriptionProviderId', 'localModel', 'aiProviderId', 'removeFillers', 'voiceCommands', 'snippets', 'replacements', 'appStyles', 'pasteLastShortcutEnabled', 'floatingBarPosition', 'dictationShortcutKey', 'aiCommandShortcutKey', 'autoCorrectTerms', 'micNoiseSuppression', 'preferredLanguages', 'cloudTranscriptionModel', 'pauseLayout', 'pauseSeconds', 'pauseMode', 'pauseAdaptive', 'dictationTrace', 'termRepair', 'autoLists', 'knownTerms', 'aiBackupModel', 'pronunciations', 'qualityReview', 'backtrack', 'autoLearnWords', 'contextAwareness', 'contextToAI', 'developerMode', 'escToCancel', 'doubleTapHandsFree', 'styleSamples', 'transforms', 'transformShortcutEnabled', 'defaultTransformId', 'undoAIShortcutEnabled', 'scratchpadShortcutEnabled', 'meetingDetection', 'meetingLiveTranscript', 'meetingDeleteAudio', 'meetingAudioRule', 'meetingAudioDays', 'meetingComputerSound', 'learnedWords', 'gpuAcceleration', 'keepEverythingLocal', 'pinnedTools', 'checkForUpdates','autoDownload','installOnExit','updateNotifications']);
 const LANGUAGES = new Set(require('./languages.cjs').LANGUAGE_CODES);
@@ -112,33 +113,115 @@ function validatePronunciations(value) {
   return list;
 }
 
+const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+// Used when a settings file cannot be read at all, and for a switch whose own
+// value is damaged: nothing goes online, nothing starts or installs by itself.
+const RECOVERY_VALUES = Object.freeze({ keepEverythingLocal: true, contextAwareness: false, contextToAI: false, meetingAutoStart: false, meetingDetection: false, launchAtLogin: false, checkForUpdates: false, autoDownload: false, installOnExit: false });
+
+// Fills in what an older version did not write yet.
+function migrate(saved) {
+  const migrated = { ...DEFAULTS, ...LEGACY_DEFAULTS, ...saved };
+  if (isPlainObject(saved.appStyles)) migrated.appStyles = { ...DEFAULTS.appStyles, ...saved.appStyles };
+  if (isPlainObject(saved.styleSamples)) migrated.styleSamples = { ...DEFAULTS.styleSamples, ...saved.styleSamples };
+  // The earlier on/off switch deleted audio once processing ended.
+  if (!Object.hasOwn(saved, 'meetingAudioRule') && saved.meetingDeleteAudio === true) migrated.meetingAudioRule = 'after-notes';
+  if (!Object.hasOwn(saved, 'shortcutMode')) migrated.shortcutMode = migrated.shortcut === 'CapsLock' ? 'hold' : 'toggle';
+  return migrated;
+}
+
+// Keeps every choice that is still valid and replaces only the rest. A valid
+// choice is never reset because of a different, damaged one: switching off
+// history or audio here would silently lose what the user says next.
+function recover(saved) {
+  if (!isPlainObject(saved)) return validate({ ...DEFAULTS, ...RECOVERY_VALUES });
+  const migrated = migrate(saved);
+  const unknown = Object.fromEntries(Object.entries(saved).filter(([key]) => !ALLOWED.has(key)));
+  let result = validate({ ...unknown, ...DEFAULTS });
+  const accept = patch => { try { result = validate({ ...result, ...patch }); return true; } catch { return false; } };
+  // The shortcut and its mode are only valid together.
+  const { shortcut, shortcutMode } = migrated;
+  if (!accept({ shortcut, shortcutMode })) accept({ shortcut, shortcutMode: shortcut === 'CapsLock' ? 'hold' : 'toggle' });
+  for (const key of ALLOWED) {
+    const value = migrated[key];
+    if (key === 'shortcut' || key === 'shortcutMode' || accept({ [key]: value })) continue;
+    if (Array.isArray(value) && Array.isArray(DEFAULTS[key])) {
+      // One bad entry must not empty a whole dictionary.
+      for (const item of value.slice(0, 1000)) accept({ [key]: [...result[key], item] });
+    } else if (isPlainObject(value) && isPlainObject(DEFAULTS[key])) {
+      for (const part of Object.keys(DEFAULTS[key])) accept({ [key]: { ...result[key], [part]: value[part] } });
+    } else if (Object.hasOwn(RECOVERY_VALUES, key)) accept({ [key]: RECOVERY_VALUES[key] });
+  }
+  return result;
+}
+
+// What a file holds, and whether all of it could be used.
+function decode(raw) {
+  let saved;
+  try { saved = JSON.parse(String(raw).replace(/^\uFEFF/, '')); } catch { /* not JSON */ }
+  if (!isPlainObject(saved)) return { settings: recover(), problem: 'damaged' };
+  try { return { settings: validate(migrate(saved)), problem: '' }; }
+  catch { return { settings: recover(saved), problem: 'values' }; }
+}
+
 function createSettingsStore(filePath, io) {
   let queue = Promise.resolve();
+  // The last file contents that could be used, for a moment when another
+  // program (a virus scanner, a backup) holds the file.
+  let lastGood = null;
+  // Standard values were handed out because the file could not be opened. A
+  // list built on those must not replace the real one without a copy.
+  let standIn = false;
+  const waits = [50, 150, 300];
+
+  async function readState() {
+    let raw;
+    for (;;) {
+      // Read bytes, so a copy of a damaged file is exactly the same.
+      try { raw = await io.readFile(filePath); break; }
+      catch (error) {
+        if (error.code === 'ENOENT') return { settings: validate(DEFAULTS), problem: '' };
+        if (lastGood !== null) return { settings: decode(lastGood).settings, problem: 'unreadable', error };
+        const wait = waits.shift();
+        if (wait === undefined) { standIn = true; return { settings: recover(), problem: 'unreadable', error }; }
+        await new Promise(resolve => setTimeout(resolve, wait));
+      }
+    }
+    const state = decode(raw);
+    if (!state.problem) lastGood = raw;
+    return { ...state, raw };
+  }
 
   async function read() {
-    let saved = {};
-    let existing = false;
-    try {
-      saved = JSON.parse(await io.readFile(filePath, 'utf8'));
-      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Settings file is invalid');
-      existing = true;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+    return (await readState()).settings;
+  }
+
+  // Puts an exact copy beside the settings file. The name comes from the
+  // contents, so trying again does not leave one more copy each time.
+  async function keepCopy(raw) {
+    const bytes = Buffer.from(raw);
+    const id = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+    for (let count = 0; count < 20; count += 1) {
+      const copy = `${filePath}.recovery-${id}${count ? `-${count}` : ''}.json`;
+      try { await io.writeFile(copy, raw, { flag: 'wx', flush: true }); return copy; }
+      catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        // An earlier attempt may have stopped halfway; only a full copy counts.
+        if (bytes.equals(Buffer.from(await io.readFile(copy)))) return copy;
+      }
     }
-    const migrated = { ...DEFAULTS, ...(existing ? LEGACY_DEFAULTS : {}), ...saved };
-    if (saved.appStyles && typeof saved.appStyles === 'object' && !Array.isArray(saved.appStyles)) migrated.appStyles = { ...DEFAULTS.appStyles, ...saved.appStyles };
-    if (saved.styleSamples && typeof saved.styleSamples === 'object' && !Array.isArray(saved.styleSamples)) migrated.styleSamples = { ...DEFAULTS.styleSamples, ...saved.styleSamples };
-    // The earlier on/off switch deleted audio once processing ended.
-    if (!Object.hasOwn(saved, 'meetingAudioRule') && saved.meetingDeleteAudio === true) migrated.meetingAudioRule = 'after-notes';
-    if (!Object.hasOwn(saved, 'shortcutMode')) migrated.shortcutMode = migrated.shortcut === 'CapsLock' ? 'hold' : 'toggle';
-    return validate(migrated);
+    throw new Error('The old settings file could not be copied, so nothing was changed');
   }
 
   async function write(settings) {
+    const text = JSON.stringify(settings);
     await io.mkdir(path.dirname(filePath), { recursive: true });
     const temp = `${filePath}.${process.pid}.tmp`;
-    await io.writeFile(temp, JSON.stringify(settings), { encoding: 'utf8' });
+    // Flushed before the rename: otherwise a power cut can leave an empty file.
+    await io.writeFile(temp, text, { encoding: 'utf8', flush: true });
     await io.rename(temp, filePath);
+    lastGood = text;
+    standIn = false;
   }
 
   function mutate(action) {
@@ -149,14 +232,27 @@ function createSettingsStore(filePath, io) {
 
   return Object.freeze({
     get: read,
+    // For the start of the app: what was wrong with the file, or null. The file
+    // itself stays as it is until the user changes a setting.
+    problem: () => mutate(async () => {
+      const state = await readState();
+      if (!state.problem) return null;
+      let copy = '';
+      if (state.raw !== undefined) try { copy = await keepCopy(state.raw); } catch { /* the next save tries again, and stops if it cannot */ }
+      return { kind: state.problem, copy };
+    }),
     update(patch) {
       if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !ALLOWED.has(key))) return Promise.reject(new Error('Unsupported settings field'));
       return mutate(async () => {
-        const current = await read();
+        const state = await readState();
+        if (state.error) throw state.error;
+        const current = state.settings;
         const merged = { ...current, ...patch };
-        if (patch.appStyles && typeof patch.appStyles === 'object' && !Array.isArray(patch.appStyles)) merged.appStyles = { ...current.appStyles, ...patch.appStyles };
-        if (patch.styleSamples && typeof patch.styleSamples === 'object' && !Array.isArray(patch.styleSamples)) merged.styleSamples = { ...current.styleSamples, ...patch.styleSamples };
+        if (isPlainObject(patch.appStyles)) merged.appStyles = { ...current.appStyles, ...patch.appStyles };
+        if (isPlainObject(patch.styleSamples)) merged.styleSamples = { ...current.styleSamples, ...patch.styleSamples };
         const next = validate(merged);
+        // Never replace the only copy of a file that was not fully understood.
+        if (state.raw !== undefined && (state.problem || standIn)) await keepCopy(state.raw);
         await write(next);
         return next;
       });
