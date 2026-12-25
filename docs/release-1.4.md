@@ -57,6 +57,15 @@ Three words are used on purpose:
 
 Later work that was left out on purpose: folders, recipes, live catch-up, multilingual recaps, separating speakers by voice, calendar, slide capture, external access and other platforms.
 
+### Licences of the parts made by others
+
+| Requirement | State | Check |
+| --- | --- | --- |
+| No GPL video encoders and no unneeded NVIDIA or Microsoft files in the apps | Tested | `scripts/check-parts.cjs` on each built app; `tests/check-parts.test.ts` |
+| Our own audio decoder reads the same sound as the old one | Tested | 29 files in 29 kinds (WAV, MP3, M4A, MP4, MOV, MKV, WebM, OGG, Opus, FLAC, AMR and others): every sample identical |
+| One eSpeak NG copy with known source instead of two | Tested | 3,132 phrases and 2,469 words: British English identical; US English writes one sound differently (`oːɹ`, now `ɔːɹ`) and nothing else. Read-aloud in the packaged app was transcribed back correctly |
+| Source code of the exact parts in one file | Tested | `scripts/source/make-source-package.py`; [LICENSING_REVIEW.md](LICENSING_REVIEW.md) says how each source was tied to the shipped file |
+
 ## Defects found while testing, and fixed
 
 1. **The clipboard was left empty after a dictation.** Present in 1.3.0. The old unit tests used a clipboard that does not behave like the real one.
@@ -107,7 +116,7 @@ Run on 25 December 2026 on the final code.
 
 | Command | Result |
 | --- | --- |
-| `npx vitest run --root .` (in four parts, both copies) | 1,721 passed |
+| `npx vitest run --root .` (in four parts, both copies) | 1,734 passed |
 | `node --test tests/updater.node.cjs` | 19 passed |
 | `python -m unittest discover -p "test_*.py"` in `python` | 25 passed |
 | `npx tsc --noEmit -p .` here and in `macos` | clean |
@@ -162,6 +171,6 @@ Notes that an earlier version had already dropped at the 500 limit cannot be bro
 
 ## Open before wide distribution
 
-1. **Licences.** `docs/LICENSING_REVIEW.md` lists what the installer must offer for its GPL components (eSpeak NG, x264, x265). This is unchanged since 1.0.0 and needs the owner's decision.
+1. **Licences.** The technical part is done. The owner still has to approve the wording and decide about the older downloads; see "Decisions for the owner" in [LICENSING_REVIEW.md](LICENSING_REVIEW.md).
 2. The Windows installer is not code-signed and the Mac app is not notarized.
 3. **Damaged settings file.** If `settings.json` cannot be read or holds a value the app does not know, Syllorbit stops while starting and shows no window. 1.3.0 did the same. The app never writes such a file itself, but a disk error could. Until this is fixed: rename `%APPDATA%\Syllorbit\settings.json` and start again. This is the next thing to repair.
