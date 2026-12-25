@@ -294,6 +294,7 @@ export function SetupWizard(props: SetupWizardProps) {
       <p className="sw-tagline">Your voice, in motion.</p>
       <p className="sw-lead">Dictate, write and control your computer with your voice.</p>
       <ul className="sw-benefits"><li><Icon name="gift" />Free to use</li><li><Icon name="cpu" />Local speech recognition</li><li><Icon name="user" />No account required</li></ul>
+      <p className="sw-terms">Syllorbit contains parts made by others, which keep their own terms. By using Syllorbit you accept them. <button type="button" className="sw-link" onClick={() => void syllorbit().openThirdPartyNotices?.().catch(() => undefined)}>Read the terms</button></p>
     </div>,
 
     data: <>

@@ -156,7 +156,7 @@ Pull requests are welcome. Please run `npm test` and `npx tsc --noEmit -p .` bef
 
 The Syllorbit source code in this repository is under the [MIT licence](LICENSE).
 
-The installed application also bundles third-party components that keep their own licences, some of them copyleft (for example eSpeak NG under GPL-3.0, and LGPL libraries). They are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with their licence texts in [licenses/](licenses). Open distribution obligations are tracked in [docs/LICENSING_REVIEW.md](docs/LICENSING_REVIEW.md); a packaged build should not be published until those are resolved.
+The installed app also contains parts made by others, which keep their own licences: for example eSpeak NG (GPL-3.0-or-later), FFmpeg and lamejs (LGPL), and files from Intel and NVIDIA. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists them, with the texts in [licenses/](licenses). The source code of the GPL, LGPL and MPL parts is on the page of each release; [SOURCE_CODE.md](SOURCE_CODE.md) explains it. [docs/LICENSING_REVIEW.md](docs/LICENSING_REVIEW.md) records how this was checked.
 
 ---
 

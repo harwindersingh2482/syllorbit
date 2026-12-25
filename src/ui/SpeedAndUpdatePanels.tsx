@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {syllorbit} from './syllorbit-api';
 
 type Props={
   gpuAcceleration:boolean;
@@ -37,6 +38,7 @@ export function SpeedAndUpdatePanels({gpuAcceleration,onSetting,onMessage}:Props
     finally{setWorking(false)}
   }
 
+  function terms(id:string){void syllorbit().openLink?.(id).catch(()=>onMessage('Could not open NVIDIA\'s terms'))}
   const device=gpu?.lastDevice==='cuda'?'Last transcription ran on the graphics card.':gpu?.lastDevice==='cpu'?'Last transcription ran on the processor.':'';
 
   return <>
@@ -48,6 +50,7 @@ export function SpeedAndUpdatePanels({gpuAcceleration,onSetting,onMessage}:Props
           ?<button className="button button-secondary button-small" disabled={working} onClick={()=>void remove()}>Remove GPU pack</button>
           :<button className="button button-secondary button-small" disabled={working||!gpu} onClick={()=>void install()}>{working?'Downloading…':'Download GPU pack (about 1.2 GB)'}</button>}
       </div>
+      {!gpu?.installed&&<p className="settings-note">The files come from NVIDIA. By downloading them you accept NVIDIA's licences: <button className="link-button" onClick={()=>terms('nvidia-cuda-terms')}>CUDA terms</button> and <button className="link-button" onClick={()=>terms('nvidia-cudnn-terms')}>cuDNN terms</button>.</p>}
       <small className="settings-note" role="status">{progress||(gpu?.installed?`GPU pack installed. ${device}`:`GPU pack not installed. ${device}`)}</small>
     </article>
   </>;

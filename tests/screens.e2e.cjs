@@ -66,6 +66,7 @@ async function seed(profile) {
     const screens = process.env.SETUP ? { setup: async () => undefined, 'setup-microphone': async () => { await page.getByRole('button', { name: 'Get started' }).click(); await wait(500); }, 'setup-model': async () => { await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('radiogroup', { name: 'Speech model' }).locator('button').first().waitFor(); }, 'setup-try': async () => page.getByRole('button', { name: 'Continue' }).click() } : {
       home: () => nav('Home'), library: () => nav('Library'), tools: () => nav('Tools'), settings: () => nav('Settings'),
       'settings-search': async () => { await nav('Settings'); await page.getByLabel('Search settings').fill('mic'); },
+      'settings-gpu': async () => { await nav('Settings'); await page.getByLabel('Search settings').fill(''); await page.getByRole('tab', { name: 'Advanced' }).click(); await page.getByRole('button', { name: /GPU pack/ }).scrollIntoViewIfNeeded(); },
       overview: async () => { await nav('Meetings'); await page.locator('.meeting-note-item', { hasText: 'Launch planning' }).click(); await page.getByRole('tab', { name: 'Overview' }).click(); },
       moment: async () => { await page.locator('.moment-link').first().click(); },
       transcript: async () => { await page.getByRole('tab', { name: 'Transcript' }).click(); },

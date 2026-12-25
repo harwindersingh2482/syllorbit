@@ -53,7 +53,7 @@ The release key was created once with `node scripts/update-release.cjs init`. It
 3. Build Windows on the release computer: `npm run package:windows`. This makes both installers in `release`.
 4. Run the **Build macOS DMG** workflow on the same commit. Both jobs must pass. Download the two DMGs into `release`.
 5. `node scripts/update-release.cjs sign` writes the three `.json` records and `SHA256SUMS.txt`. `node scripts/update-release.cjs verify` checks them against the key the apps pin.
-6. Tag the commit `vVERSION`, push the tag and create a **draft** release with eight files: the two Windows installers, the two DMGs, the three `.json` records and `SHA256SUMS.txt`. Check the draft, then publish it as the latest release.
+6. Tag the commit `vVERSION`, push the tag and create a **draft** release with nine files: the two Windows installers, the two DMGs, the three `.json` records, the source package and `SHA256SUMS.txt`. Never publish the apps without the source package; the licences of eSpeak NG and FFmpeg require it. Check the draft, then publish it as the latest release.
 7. `node scripts/update-release.cjs published` downloads the public release the way the app does, for all three systems, and verifies it.
 
 Never replace a file on a published release. Ship a higher version instead.

@@ -46,10 +46,11 @@ for module in electron/updater.cjs electron/update-host.cjs; do
   rm -f "$(basename "$module")"
 done
 ok "updater modules are packaged"
-for packed in node_modules/onnxruntime-node node_modules/sharp; do
+for packed in node_modules/onnxruntime-node node_modules/@echogarden/espeak-ng-emscripten; do
   [ -d "$RES/app.asar.unpacked/$packed" ] || fail "missing packaged dependency $packed"
 done
 ok "native dependencies are packaged"
+node ../scripts/check-parts.cjs "$RES" || fail "the app holds a part that may not ship"
 
 codesign --verify --deep --strict "$APP" || fail "app signature does not verify"
 codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc" || fail "app is not ad hoc signed"

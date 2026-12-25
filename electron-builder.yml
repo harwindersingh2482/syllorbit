@@ -29,6 +29,8 @@ extraResources:
     to: app-icon.ico
   - from: THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
+  - from: SOURCE_CODE.md
+    to: SOURCE_CODE.md
   - from: licenses
     to: licenses
     filter:

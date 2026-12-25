@@ -39,6 +39,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Assembler for the audio decoder
+        run: command -v nasm >/dev/null || brew install nasm
       - name: Build the app and the DMG
         run: bash scripts/build-mac.sh
       - name: Updater tests

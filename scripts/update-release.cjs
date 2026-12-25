@@ -57,7 +57,9 @@ function init() {
   console.log('Commit electron/update-public.pem and macos/electron/update-public.pem before building.');
 }
 
-const releaseFiles = () => [`Syllorbit-${version}-Setup.exe`, ...TARGETS.flatMap(([platform, arch]) => { const name = filename(version, platform, arch); return [name, `${name}.json`]; })];
+// The GPL and LGPL parts in the apps may only be offered together with their source.
+const sourcePackage = `Syllorbit-${version}-source-of-bundled-parts.zip`;
+const releaseFiles = () => [`Syllorbit-${version}-Setup.exe`, sourcePackage, ...TARGETS.flatMap(([platform, arch]) => { const name = filename(version, platform, arch); return [name, `${name}.json`]; })];
 
 async function writeChecksums(folder) {
   const lines = [];
@@ -68,6 +70,7 @@ async function writeChecksums(folder) {
 
 async function sign(folder) {
   check();
+  if (!fs.existsSync(path.join(folder, sourcePackage))) throw new Error(`Make ${sourcePackage} first: python scripts/source/make-source-package.py <cache folder> ${folder}`);
   const privateKey = crypto.createPrivateKey(fs.readFileSync(secret));
   const publicKey = pinnedKey();
   if (pem(crypto.createPublicKey(privateKey)) !== pem(publicKey)) throw new Error('The private key does not match the key the apps pin.');

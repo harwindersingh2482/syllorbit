@@ -1,37 +1,37 @@
 # Third-party notices for Syllorbit
 
-Syllorbit (by Harvionyx, previously "Harvionyx Flow") is licensed under the MIT licence; see `LICENSE`.
-The Windows installer also distributes the third-party components listed here. Each one stays under its own licence, which is not replaced or narrowed by Syllorbit's MIT licence.
+Syllorbit is made by Harvionyx (earlier name: "Harvionyx Flow"). Harvionyx's own source code is under the MIT licence; see `LICENSE` in the source.
 
-Some of these components are copyleft (GPL, LGPL) or proprietary. Sections 3 to 12 state what each of those requires and whether the current packaging meets it. Several requirements are **not met yet**; `docs/LICENSING_REVIEW.md` lists what must be resolved before public release.
+The Windows and Mac apps also contain the parts listed here. Each keeps its own licence. The MIT licence of Syllorbit's own code does not replace or narrow it.
 
-Verbatim licence texts are in the `licenses/` folder:
+- **Source code** of the GPL, LGPL and MPL parts is one file on the download page of every release. `SOURCE_CODE.md`, next to this file, says what is in it, how each part was built and how to use your own version.
+- **Licence texts** are in the `licenses` folder next to this file.
+- **Terms for the Intel and NVIDIA files** are in sections 7 and 8.
 
 | Folder | Contents |
 |---|---|
 | `licenses/texts/` | GPL-3.0, GPL-2.0, LGPL-3.0, LGPL-2.1, Apache-2.0, GCC Runtime Library Exception 3.1 |
-| `licenses/npm/` | Licence files copied from each shipped npm package |
-| `licenses/python/` | Licence files copied from each bundled Python package |
-| `licenses/runtime/` | Python 3.11 and Electron licence files |
+| `licenses/npm/` | Licence files of the Node packages |
+| `licenses/python/` | Licence files of the Python packages and what is built into them |
+| `licenses/runtime/` | Python, OpenSSL, FFmpeg, MinGW-w64, Electron, elevate |
+| `licenses/vendor/` | Intel and NVIDIA licences |
 
-## 1. How this inventory was produced
+## 1. How this list was made
 
-Audited on 9 December 2026 against version 0.8.0 of the source tree and the unpacked build in `release/win-unpacked` (built 8 December 2026).
+It describes version 1.4.0, checked on 25 December 2026 for Windows x64, Mac with Apple Silicon and Mac with an Intel processor.
 
-- **Node packages:** every `package-lock.json` entry without `"dev": true`, cross-checked against the file list of the built `app.asar`. Licences are the `license` field of each installed `package.json`; licence files were read from `node_modules`.
-- **Python worker:** the PyInstaller output in `python/dist/HarvionyxWhisperWorker/_internal` (identical file list to `resources/whisper` in the build), the PyInstaller module table, and installed package metadata.
-- **Native binaries:** Windows version resources and strings embedded in the DLLs.
-- **Runtime downloads:** the download code in `electron/speech-worker.cjs`, `electron/gpu-pack.cjs` and `python/model_catalog.py`; licences from the Hugging Face and PyPI metadata APIs on the audit date.
+- **Node packages:** the entries of `package-lock.json` that ship, compared with the files in the built `app.asar`.
+- **Speech worker:** the built `whisper` folder, the installed package data and, for the Mac, the packages on PyPI with the versions in `macos/python/requirements-mac.lock.txt`.
+- **Program libraries:** their imports, version data and embedded text.
+- `scripts/check-parts.cjs` stops a build that contains a part which was left out on purpose, an FFmpeg with GPL parts, or no notices.
 
-"UNVERIFIED" means the licence could not be confirmed from files on disk; the reason is given each time. Where a licence is described as "upstream-stated", it is the licence the upstream project is generally known to use and was not confirmed from the shipped files.
-
-Where it ships:
+Where a part ships:
 
 - **asar** = inside `resources/app.asar`
 - **unpacked** = `resources/app.asar.unpacked/node_modules/...`
-- **whisper** = `resources/whisper/` (the bundled speech-recognition worker)
-- **app root** = next to the main executable
-- **runtime download** = not in the installer; fetched on the user's machine
+- **whisper** = `resources/whisper/`, the separate program that recognises speech
+- **app root** = next to the main program
+- **runtime download** = not in the app; fetched by the user's computer when a feature is first used
 
 ## 2. Component table
 
@@ -40,30 +40,26 @@ Where it ships:
 | Component | Version | Licence (SPDX) | Ships in | Upstream |
 |---|---|---|---|---|
 | Electron | 40.10.6 | MIT | app root (main executable and DLLs) | https://github.com/electron/electron |
-| Chromium and its bundled libraries, including `ffmpeg.dll`, ANGLE, SwiftShader, Vulkan loader, ICU, V8 | as bundled in Electron 40.10.6 | BSD-3-Clause and many others; full list in `LICENSES.chromium.html` | app root | https://www.chromium.org |
-| Microsoft DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`), `d3dcompiler_47.dll` | 1.8.2505.0 / 101.7.2308.24 / 10.0.26100.4654 | Covered by `LICENSES.chromium.html`; UNVERIFIED individually (no separate licence file in the Electron dist) | app root | https://github.com/microsoft/DirectXShaderCompiler |
-| `elevate.exe` (added by electron-builder's NSIS target) | 1.0.0.2894 | UNVERIFIED: no licence file ships with it; version resource says "Johannes Passing, Copyright (C) 2007" | resources | https://github.com/jpassing/elevate |
-| NSIS installer stub | 3.0.4.1 (electron-builder cache) | Zlib/libpng-style NSIS licence, upstream-stated; UNVERIFIED from the installer itself | the Setup `.exe` | https://nsis.sourceforge.io |
+| Chromium and its libraries, including ANGLE, SwiftShader, Vulkan loader, ICU, V8 | 144.0.7559.236 | BSD-3-Clause and many others; full list in `LICENSES.chromium.html` | app root | https://www.chromium.org |
+| FFmpeg in Electron (`ffmpeg.dll`, `libffmpeg.dylib`) | Chromium's copy, commit e18f48eba6b3 | LGPL-2.1-or-later; see section 5 | app root | https://chromium.googlesource.com/chromium/third_party/ffmpeg |
+| Microsoft DirectX Shader Compiler (`dxcompiler.dll`, `dxil.dll`), `d3dcompiler_47.dll` (Windows) | 1.8.2505.0 / 101.7.2308.24 / 10.0.26100.4654 | Ship as part of Electron and are covered by `LICENSES.chromium.html` | app root | https://github.com/microsoft/DirectXShaderCompiler |
+| `elevate.exe` (Windows, added by electron-builder) | 1.0.0.2894 | MIT, Johannes Passing | resources | https://github.com/jpassing/elevate |
+| NSIS installer program (Windows) | 3.0.4.1 | Zlib-style NSIS licence | the Setup file | https://nsis.sourceforge.io |
 | React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT | asar (also compiled into `dist/assets/main-*.js`) | https://github.com/facebook/react |
 
 ### 2.2 Text-to-speech and MP3 export (Node)
 
 | Component | Version | Licence (SPDX) | Ships in | Upstream |
 |---|---|---|---|---|
-| `@echogarden/espeak-ng-emscripten` (eSpeak NG engine and language data) | 0.3.5 | GPL-3.0 (package.json; `COPYING` is GPL version 3). Upstream eSpeak NG is GPL-3.0-or-later | unpacked | https://github.com/echogarden-project/espeak-ng-emscripten |
-| `phonemizer` | 1.2.1 | Declared Apache-2.0, **but the file embeds a compiled copy of eSpeak NG (GPL-3.0-or-later)**; see section 3 | asar | https://github.com/xenova/phonemizer.js |
+| `@echogarden/espeak-ng-emscripten` (eSpeak NG engine and language data) | 0.3.5 | GPL-3.0-or-later; see section 3 | unpacked | https://github.com/echogarden-project/espeak-ng-emscripten |
 | `kokoro-js` (library and 54 voice files in `voices/`) | 1.2.1 | Apache-2.0 | asar | https://github.com/hexgrad/kokoro |
 | Kokoro model weights `onnx-community/Kokoro-82M-v1.0-ONNX` | fp32 ONNX file, fetched on first use | Apache-2.0 (Hugging Face model card metadata) | runtime download | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
 | `@huggingface/transformers` | 3.8.1 | Apache-2.0 | asar | https://github.com/huggingface/transformers.js |
 | `@huggingface/jinja` | 0.5.13 | MIT | asar | https://github.com/huggingface/huggingface.js |
-| `onnxruntime-node` (`onnxruntime.dll`, `onnxruntime_binding.node`) | 1.21.0 | MIT (package.json; the npm package contains no licence file) | unpacked | https://github.com/microsoft/onnxruntime |
-| `DirectML.dll` (inside `onnxruntime-node`) | 1.15.4 | UNVERIFIED: Microsoft redistributable, no licence file in the npm package | unpacked | https://github.com/microsoft/DirectML |
-| `onnxruntime-common` | 1.21.0 and 1.22.0-dev.20250409-89f8206ba4 | MIT (package.json; no licence file in package) | asar | https://github.com/microsoft/onnxruntime |
-| `onnxruntime-web` | 1.22.0-dev.20250409-89f8206ba4 | MIT (package.json; no licence file in package) | asar | https://github.com/microsoft/onnxruntime |
-| `sharp` | 0.34.5 | Apache-2.0 | unpacked | https://github.com/lovell/sharp |
-| `@img/sharp-win32-x64` (`libvips-42.dll`, `libvips-cpp-8.17.3.dll`, `sharp-win32-x64.node`) | 0.34.5 (libvips 8.17.3) | Apache-2.0 AND LGPL-3.0-or-later | unpacked | https://github.com/lovell/sharp |
-| `@img/colour` | 1.1.0 | MIT | unpacked | https://github.com/lovell/colour |
-| `@breezystack/lamejs` (JavaScript port of the LAME MP3 encoder) | 1.2.7 | LGPL-3.0 (package.json). The package's `LICENSE` file is a short LAME usage note, not the LGPL text | asar | https://github.com/shijinyu/lamejs |
+| `onnxruntime-node` | 1.21.0 | MIT; `licenses/npm/onnxruntime-LICENSE.txt` and its third-party notices | unpacked | https://github.com/microsoft/onnxruntime |
+| `onnxruntime-common` | 1.21.0 and 1.22.0-dev.20250409-89f8206ba4 | MIT; same licence file | asar | https://github.com/microsoft/onnxruntime |
+| `onnxruntime-web` | 1.22.0-dev.20250409-89f8206ba4 | MIT; same licence file | asar | https://github.com/microsoft/onnxruntime |
+| `@breezystack/lamejs` (JavaScript version of the LAME MP3 encoder) | 1.2.7 | LGPL-3.0; see section 5 | asar | https://github.com/shijinyu/lamejs |
 
 ### 2.3 Other Node packages (all in asar)
 
@@ -104,67 +100,57 @@ Where it ships:
 | `object-keys` | 1.1.1 | MIT | https://github.com/ljharb/object-keys |
 | `platform` | 1.3.6 | MIT | https://github.com/bestiejs/platform.js |
 | `roarr` | 2.15.4 | BSD-3-Clause | https://github.com/gajus/roarr |
-| `semver` (two nested copies) | 7.8.6 | ISC | https://github.com/npm/node-semver |
+| `semver` | 7.8.6 | ISC | https://github.com/npm/node-semver |
 | `semver-compare` | 1.0.0 | MIT | https://github.com/substack/semver-compare |
 | `serialize-error` | 7.0.1 | MIT | https://github.com/sindresorhus/serialize-error |
 | `sprintf-js` | 1.1.3 | BSD-3-Clause | https://github.com/alexei/sprintf.js |
 | `type-fest` | 0.13.1 | MIT OR CC0-1.0 | https://github.com/sindresorhus/type-fest |
 
-`tslib` 2.9.1 (0BSD) is a production entry in the lockfile but is not present in the built `app.asar`. The other platform builds of sharp (`@img/sharp-*` for macOS and Linux, `@img/sharp-wasm32`, `@emnapi/runtime`) are optional lockfile entries that are not installed and do not ship.
+`phonemizer`, `sharp`, `@img/*` (with libvips) and `DirectML.dll` are installed with these packages on a developer's computer but are left out of the app.
 
-### 2.4 Speech-recognition worker (`resources/whisper`)
+### 2.4 Speech worker (`whisper` folder)
 
-| Component | Version | Licence (SPDX) | Upstream |
-|---|---|---|---|
-| CPython runtime and standard library (`python311.dll`, `*.pyd`, `base_library.zip`) | 3.11.9 | PSF-2.0 | https://www.python.org |
-| OpenSSL (`libcrypto-3.dll`, `libssl-3.dll`) | 3.0.13 | Apache-2.0, upstream-stated; UNVERIFIED (no licence file in the bundle or in Python's licence file) | https://www.openssl.org |
-| libffi (`libffi-8.dll`) | as bundled with Python 3.11.9 | MIT (listed in the Python licence file) | https://github.com/libffi/libffi |
-| SQLite (`sqlite3.dll`) | 3.45.1 | Public domain (blessing), upstream-stated | https://www.sqlite.org |
-| Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`) | 14.51.36247.0 and 14.40.33810.0 | Microsoft redistributable terms; UNVERIFIED (no licence file in the bundle) | https://visualstudio.microsoft.com |
-| PyInstaller bootloader (`HarvionyxWhisperWorker.exe`) | 6.22.3 | GPL-2.0-or-later with the PyInstaller bootloader exception, which permits distributing bundled apps under any licence | https://pyinstaller.org |
-| faster-whisper | 1.2.1 | MIT | https://github.com/SYSTRAN/faster-whisper |
-| Silero VAD model (`faster_whisper/assets/silero_vad_v6.onnx`) | v6 | UNVERIFIED: no licence file accompanies the model in the wheel. Upstream Silero VAD is MIT | https://github.com/snakers4/silero-vad |
-| CTranslate2 (`ctranslate2.dll`, `_ext.pyd`) | 4.9.0 | MIT (wheel metadata; the wheel contains no licence file) | https://github.com/OpenNMT/CTranslate2 |
-| Intel OpenMP runtime (`ctranslate2/libiomp5md.dll`) | 5.0.20250910 | UNVERIFIED: Intel proprietary redistributable, no licence file in the wheel | https://www.intel.com |
-| Intel oneMKL (linked into `ctranslate2.dll`; MKL kernel names appear in the binary) | not stated | UNVERIFIED: no licence file or version in the wheel | https://www.intel.com |
-| NVIDIA cuDNN loader (`ctranslate2/cudnn64_9.dll`) | 9.10.2.21 | Proprietary NVIDIA licence; UNVERIFIED which agreement applies, no licence file in the wheel. See section 9 | https://developer.nvidia.com/cudnn |
-| PyAV (`av`) | 18.1.0 | BSD-3-Clause | https://github.com/PyAV-Org/PyAV |
-| FFmpeg libraries bundled by PyAV (`av.libs/avcodec-62`, `avformat-62`, `avutil-60`, `avfilter-11`, `avdevice-62`, `swresample-6`, `swscale-9`) | 8.1.2 | Self-reported as "LGPL version 3 or later"; see section 6 for the GPL question | https://ffmpeg.org |
-| x264 (`av.libs/libx264-165`) | 0.165 | GPL-2.0-or-later, upstream-stated; the DLL carries only a copyright string | https://www.videolan.org/developers/x264.html |
-| x265 (`av.libs/libx265`) | 4.2+1 | GPL-2.0-or-later (DLL version resource: "GPLv2 or commercial") | https://www.x265.org |
-| LAME (`av.libs/libmp3lame-0`) | not stated | LGPL-2.0-or-later, upstream-stated; UNVERIFIED from the wheel | https://lame.sourceforge.io |
-| GNU libiconv (`av.libs/libiconv-2`) | 1.19 | LGPL-2.1-or-later, upstream-stated; UNVERIFIED from the wheel | https://www.gnu.org/software/libiconv/ |
-| GCC runtime (`av.libs/libgcc_s_seh-1`, `libstdc++-6`) | not stated | GPL-3.0-or-later WITH GCC-exception-3.1, upstream-stated | https://gcc.gnu.org |
-| winpthreads (`av.libs/libwinpthread-1`) | 1.0.0.0 | MIT and BSD-3-Clause, upstream-stated; UNVERIFIED from the wheel | https://www.mingw-w64.org |
-| dav1d (`av.libs/libdav1d`) | 1.5.3 | BSD-2-Clause, upstream-stated; UNVERIFIED from the wheel | https://code.videolan.org/videolan/dav1d |
-| SVT-AV1 (`av.libs/libSvtAv1Enc`) | not stated | BSD-3-Clause-Clear, upstream-stated; UNVERIFIED from the wheel | https://gitlab.com/AOMediaCodec/SVT-AV1 |
-| OpenCORE AMR (`av.libs/libopencore-amrnb-0`, `-amrwb-0`) | not stated | Apache-2.0, upstream-stated; UNVERIFIED from the wheel | https://sourceforge.net/projects/opencore-amr/ |
-| Opus (`av.libs/libopus-0`) | not stated | BSD-3-Clause, upstream-stated; UNVERIFIED from the wheel | https://opus-codec.org |
-| libvpx (`av.libs/libvpx-1`) | not stated | BSD-3-Clause, upstream-stated; UNVERIFIED from the wheel | https://www.webmproject.org |
-| libwebp (`av.libs/libwebp`, `libwebpmux`, `libsharpyuv`) | not stated | BSD-3-Clause, upstream-stated; UNVERIFIED from the wheel | https://www.webmproject.org |
-| Intel VPL dispatcher (`av.libs/libvpl`) | 2.16 | MIT, upstream-stated; UNVERIFIED from the wheel | https://github.com/intel/libvpl |
-| zlib (`av.libs/zlib1`) | 1.3.2 | Zlib, upstream-stated | https://zlib.net |
-| NumPy | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
-| OpenBLAS with LAPACK (`numpy.libs/libscipy_openblas64_`) | not stated | BSD-3-Clause and BSD-3-Clause-Open-MPI; includes libgfortran under GPL-3.0-or-later WITH GCC-exception-3.1 (all listed in NumPy's licence file) | https://github.com/OpenMathLib/OpenBLAS |
-| ONNX Runtime (Python) | 1.32.0 | MIT | https://github.com/microsoft/onnxruntime |
-| tokenizers | 0.23.3 | Apache-2.0 (wheel classifier; the wheel contains no licence file) | https://github.com/huggingface/tokenizers |
-| huggingface_hub | 2.4.0 | Apache-2.0 | https://github.com/huggingface/huggingface_hub |
-| hf-xet | 1.8.0 | Apache-2.0 | https://github.com/huggingface/xet-core |
-| httpx2, httpcore2 | 2.16.2 | BSD-3-Clause | https://github.com/pydantic/httpx2 |
-| anyio | 4.16.0 | MIT | https://github.com/agronholm/anyio |
-| h11 | 0.16.0 | MIT | https://github.com/python-hyper/h11 |
-| idna | 3.20 | BSD-3-Clause | https://github.com/kjd/idna |
-| truststore | 0.10.5 | MIT | https://github.com/sethmlarson/truststore |
-| click | 8.5.1 | BSD-3-Clause | https://github.com/pallets/click |
-| colorama | 0.4.6 | BSD-3-Clause (licence file in wheel) | https://github.com/tartley/colorama |
-| filelock | 4.2.12 | MIT | https://github.com/tox-dev/filelock |
-| fsspec | 2026.9.0 | BSD-3-Clause | https://github.com/fsspec/filesystem_spec |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
-| PyYAML | 6.0.3 | MIT | https://pyyaml.org |
-| tqdm | 4.70.1 | MPL-2.0 AND MIT | https://github.com/tqdm/tqdm |
-| typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
+Where the Windows and Mac apps use different versions, both are given. The licence text is the same for both unless stated.
 
-`flatbuffers` and `protobuf` are in the Python lock file but are not in the built worker.
+| Component | Windows | Mac | Licence (SPDX) | Upstream |
+|---|---|---|---|---|
+| CPython and its standard library | 3.11.9 | 3.11.9 | PSF-2.0 | https://www.python.org |
+| OpenSSL | 3.0.13 | as in Python 3.11.9 | Apache-2.0 | https://www.openssl.org |
+| libffi, bzip2 | as in Python 3.11.9 | same | MIT; bzip2 licence (both in the Python licence file) | https://www.python.org |
+| SQLite | 3.45.1 | as in Python 3.11.9 | Public domain | https://www.sqlite.org |
+| Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`) | 14.x | not used | Microsoft redistributable terms; see section 10 | https://visualstudio.microsoft.com |
+| PyInstaller start program | 6.22.3 | 6.22.3 | GPL-2.0-or-later with an exception that allows apps under any licence | https://pyinstaller.org |
+| faster-whisper | 1.2.1 | 1.2.1 | MIT | https://github.com/SYSTRAN/faster-whisper |
+| Silero VAD model (`silero_vad_v6.onnx`) | v6 | v6 | MIT | https://github.com/snakers4/silero-vad |
+| CTranslate2 | 4.9.0 | 4.9.5 | MIT; parts built into it are in `licenses/python/ctranslate2-third-party.txt` | https://github.com/OpenNMT/CTranslate2 |
+| Intel oneDNN (inside CTranslate2) | 3.1.1 | Intel Macs only | Apache-2.0 | https://github.com/uxlfoundation/oneDNN |
+| Intel oneMKL (inside CTranslate2) | 2025.3.0 | 2023.2, Intel Macs only | Intel Simplified Software License; see section 7 | https://www.intel.com |
+| Intel OpenMP runtime (`libiomp5md.dll`, `libiomp5.dylib`) | 2025.3.0 | 2023.2, Intel Macs only | Intel End User License Agreement for Developer Tools; see section 7 | https://www.intel.com |
+| NVIDIA CUDA runtime (inside CTranslate2) | 12.x | not used | NVIDIA CUDA Toolkit licence; see section 8 | https://developer.nvidia.com/cuda-toolkit |
+| MinGW-w64 runtime and GCC runtime (inside the FFmpeg files) | as in the build tools | not used | MIT, BSD and similar (`licenses/runtime/MinGW-w64-runtime.txt`); GPL-3.0-or-later WITH GCC-exception-3.1 | https://www.mingw-w64.org |
+| PyAV, built by Harvionyx | 18.1.1 | 18.1.1 | BSD-3-Clause | https://github.com/PyAV-Org/PyAV |
+| FFmpeg, built by Harvionyx | 8.1.4 | 8.1.4 | LGPL-2.1-or-later; see section 5 | https://ffmpeg.org |
+| NumPy | 2.4.6 | 2.4.6 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
+| OpenBLAS with LAPACK (inside NumPy) | as in NumPy 2.4.6 | same, where used | BSD-3-Clause; includes the GCC runtime under GPL-3.0-or-later WITH GCC-exception-3.1 (all in NumPy's licence file) | https://github.com/OpenMathLib/OpenBLAS |
+| ONNX Runtime (Python) | 1.32.0 | 1.32.0; 1.23.2 on Intel Macs | MIT | https://github.com/microsoft/onnxruntime |
+| tokenizers | 0.23.3 | 0.23.3 | Apache-2.0 | https://github.com/huggingface/tokenizers |
+| huggingface_hub | 2.4.0 | 2.8.0 | Apache-2.0 | https://github.com/huggingface/huggingface_hub |
+| hf-xet | 1.8.0 | 1.8.2 | Apache-2.0 | https://github.com/huggingface/xet-core |
+| httpx2, httpcore2 | 2.16.2 | 2.18.2 | BSD-3-Clause | https://github.com/pydantic/httpx2 |
+| anyio | 4.16.0 | 4.16.0 | MIT | https://github.com/agronholm/anyio |
+| h11 | 0.16.0 | 0.16.0 | MIT | https://github.com/python-hyper/h11 |
+| idna | 3.20 | 3.22 | BSD-3-Clause | https://github.com/kjd/idna |
+| truststore | 0.10.5 | 0.10.5 | MIT | https://github.com/sethmlarson/truststore |
+| click | 8.5.1 | 8.5.1 | BSD-3-Clause | https://github.com/pallets/click |
+| colorama | 0.4.6 | not used | BSD-3-Clause | https://github.com/tartley/colorama |
+| filelock | 4.2.12 | 4.7.0 | MIT | https://github.com/tox-dev/filelock |
+| fsspec | 2026.9.0 | 2026.9.0 | BSD-3-Clause | https://github.com/fsspec/filesystem_spec |
+| packaging | 26.3 | 26.4 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
+| PyYAML | 6.0.3 | 6.0.5 | MIT | https://pyyaml.org |
+| tqdm | 4.70.1 | 4.70.2 | MPL-2.0 AND MIT; see section 6 | https://github.com/tqdm/tqdm |
+| typing_extensions | 4.16.0 | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions |
+| flatbuffers, protobuf | not in the app | 26.12.11, 7.37.1 | Apache-2.0; BSD-3-Clause | https://github.com/google/flatbuffers, https://github.com/protocolbuffers/protobuf |
+| sympy, mpmath, coloredlogs, humanfriendly | not used | 1.14.0, 1.3.0, 15.0.1, 10.1, Intel Macs only | BSD-3-Clause; BSD-3-Clause; MIT; MIT | https://www.sympy.org, https://mpmath.org, https://github.com/xolox |
 
 ### 2.5 Downloaded at runtime (not in the installer)
 
@@ -174,8 +160,8 @@ Where it ships:
 | `Systran/faster-distil-whisper-large-v3` | MIT (Hugging Face model card metadata) | When the user picks that model | https://huggingface.co/Systran/faster-distil-whisper-large-v3 |
 | `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | MIT (Hugging Face model card metadata) | When the user picks that model | https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo |
 | Kokoro weights `onnx-community/Kokoro-82M-v1.0-ONNX` | Apache-2.0 (Hugging Face model card metadata) | First use of read-aloud | https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX |
-| NVIDIA cuBLAS (`nvidia-cublas-cu12`, newest 12.x Windows wheel) | LicenseRef-NVIDIA-Proprietary (PyPI metadata) | Only when the user asks for the GPU pack | https://pypi.org/project/nvidia-cublas-cu12/ |
-| NVIDIA cuDNN (`nvidia-cudnn-cu12`, newest 9.x Windows wheel) | Proprietary NVIDIA licence; the PyPI metadata has no licence field, so the exact agreement is UNVERIFIED | Only when the user asks for the GPU pack | https://pypi.org/project/nvidia-cudnn-cu12/ |
+| NVIDIA cuBLAS (`nvidia-cublas-cu12`, newest 12.x Windows package) | NVIDIA CUDA Toolkit licence | Only when the user asks for the GPU pack | https://pypi.org/project/nvidia-cublas-cu12/ |
+| NVIDIA cuDNN (`nvidia-cudnn-cu12`, newest 9.x Windows package) | NVIDIA cuDNN licence, inside that package | Only when the user asks for the GPU pack | https://pypi.org/project/nvidia-cudnn-cu12/ |
 
 ### 2.6 Harvionyx's own files and fonts
 
@@ -183,124 +169,68 @@ Where it ships:
 
 No font files ship. The stylesheets contain no `@font-face` rules and no web-font links; the app uses fonts already on the user's system.
 
-## 3. eSpeak NG (GPL-3.0-or-later) — two copies ship
+## 3. eSpeak NG (GPL-3.0-or-later)
 
-**Copy 1: `@echogarden/espeak-ng-emscripten` 0.3.5.** `espeak-ng.js` (eSpeak NG compiled to JavaScript and WebAssembly with Emscripten) and `espeak-ng.data` (24 MB of language data). It ships unpacked, with its `COPYING` file (GPL version 3). `electron/speech-worker.cjs` loads it for Hindi and Punjabi pronunciation.
+Reading text aloud uses eSpeak NG, copyright (C) Jonathan Duddington, Reece H. Dunn, Juho Hiltunen, Gilles Casse and other contributors, named in its source files. It is free software under the GNU General Public License, version 3 or later, and comes without any warranty. The licence text is `licenses/texts/GPL-3.0.txt` and also `COPYING` next to the engine.
 
-**Copy 2: inside `phonemizer` 1.2.1.** `dist/phonemizer.cjs` (1.3 MB) contains Emscripten output that exports `eSpeakNGWorker` and the `espeak_*` functions and refers to `espeak-ng-data`. `kokoro-js` loads `phonemizer` for English speech. The package declares Apache-2.0 and its `LICENSE` file is the Apache text. That label does not change the licence of the eSpeak NG code compiled into the file, which remains GPL-3.0-or-later. No GPL text ships with this copy.
-
-What GPL-3.0 requires of anyone distributing these files:
-
-1. Give every recipient a copy of the GPL-3.0 text and keep the copyright notices.
-2. Provide the Corresponding Source for the exact binaries shipped: the eSpeak NG source revision, the Emscripten build scripts, and any modifications. This can be shipped alongside the app, offered in writing for at least three years, or hosted at a stated network location next to the download.
-3. State prominently that the component is under GPL-3.0 and place no further restrictions on recipients' GPL rights.
-4. If the app as a whole is a work "based on" eSpeak NG, license the whole work under GPL-3.0. Whether it is, is the open question analysed in `docs/LICENSING_REVIEW.md`.
-
-Current status:
-
-- Licence text: shipped for copy 1 only.
-- Corresponding Source: **not provided**. Nothing in the app, installer or repository offers it or links to it. Neither package records the eSpeak NG commit it was built from, so the exact source revision is UNVERIFIED. Copy 1 was built from the `fork` branch of https://github.com/echogarden-project/espeak-ng according to its README.
-- In-app notice: none.
+- One unchanged copy ships: `@echogarden/espeak-ng-emscripten` 0.3.5, built from commit `b723b62cb78f7e861a1bb4408b00d49db84afeac` of https://github.com/echogarden-project/espeak-ng.
+- It runs in the app's read-aloud process, which is separate from the main app and exchanges messages with it. The files that work together in that process (`electron/speech-worker.cjs`, `electron/voice-parts.cjs`, Kokoro, Transformers.js, ONNX Runtime and eSpeak NG) may be used, changed and passed on, taken as a whole, under the GNU General Public License, version 3 or later. Each of the other files is also available under its own licence.
+- No closed-source library is loaded in that process.
+- Its source and build scripts are in the source package; see `SOURCE_CODE.md`.
 
 ## 4. Kokoro (Apache-2.0)
 
-- `kokoro-js` 1.2.1 and its 54 bundled voice files are Apache-2.0 (package.json and `LICENSE`).
-- The model weights are not in the installer. `electron/speech-worker.cjs` downloads `onnx-community/Kokoro-82M-v1.0-ONNX` (fp32) from Hugging Face on first use and caches it in the app's data folder. The model card metadata gives Apache-2.0 and names `hexgrad/Kokoro-82M` as the base model.
+`kokoro-js` 1.2.1 and its 54 voice files are Apache-2.0. The voice model `onnx-community/Kokoro-82M-v1.0-ONNX` (Apache-2.0, based on `hexgrad/Kokoro-82M`) is not in the app; it is downloaded from Hugging Face when reading aloud is first used. The licence text is `licenses/texts/Apache-2.0.txt`.
 
-Apache-2.0 requires shipping a copy of the licence and keeping attribution notices. The `LICENSE` files are inside `app.asar`, which users cannot easily read; `licenses/texts/Apache-2.0.txt` should ship in a readable location. No `NOTICE` file was found in `kokoro-js`, `phonemizer`, `@huggingface/transformers`, `sharp`, `detect-libc`, `flatbuffers` or `long`.
+Syllorbit replaces one step of `kokoro-js` while it runs: speech sounds come from the eSpeak NG copy in section 3, not from the `phonemizer` package.
 
-## 5. lamejs and LAME (LGPL)
+## 5. FFmpeg and lamejs (LGPL)
 
-`@breezystack/lamejs` 1.2.7 is a JavaScript port of the LAME MP3 encoder, used by `electron/audio-export.cjs` for MP3 export. Its package.json says LGPL-3.0. The original LAME library is LGPL-2.0-or-later (upstream-stated). The package ships no LGPL text, only a note that says to link LAME as a separate file, acknowledge its use and link to https://lame.sourceforge.io.
+Syllorbit uses these libraries under the GNU Lesser General Public License. All of them stay separate files that you can replace; `SOURCE_CODE.md` says how. You may change them for your own use and take the app apart to debug such changes.
 
-What the LGPL requires:
+- **FFmpeg 8.1.4** in the speech worker, copyright (c) 2000-2026 the FFmpeg developers, LGPL-2.1-or-later. Harvionyx builds it from the unchanged release without GPL parts and without outside codec libraries. It only reads audio.
+- **FFmpeg in Electron**, LGPL-2.1-or-later, built by the Electron project from Chromium's copy.
+- **lamejs 1.2.7**, LGPL-3.0, a JavaScript version of the LAME MP3 encoder (https://lame.sourceforge.io). It writes MP3 files.
 
-1. A prominent notice that the app uses the library and that it is under the LGPL, with a copy of the licence text.
-2. The library's source, or a written offer for it. The shipped `dist/lamejs.js` is bundled build output; the source is the upstream repository.
-3. A way for the user to replace the library with a modified version and still run the app.
+Licence texts: `licenses/texts/LGPL-2.1.txt`, `licenses/texts/LGPL-3.0.txt`, `licenses/texts/GPL-3.0.txt`, `licenses/runtime/FFmpeg-LICENSE.md`. FFmpeg is a trademark of Fabrice Bellard, originator of the FFmpeg project.
 
-Current status:
+## 6. tqdm (MPL-2.0 and MIT)
 
-- Replaceability: met in substance. `audio-export.cjs` loads the package by dynamic `import()` as a separate file in `app.asar`; it is not merged into the application code. Replacing it means repacking the asar archive, which is possible but not documented for users.
-- Notice and licence text: **not met**. No notice exists and no LGPL text ships.
-- Source: **not met**. No link or offer.
+tqdm ships unchanged. Its source is in the source package and at https://github.com/tqdm/tqdm.
 
-## 6. FFmpeg and codec libraries inside the PyAV wheel
+## 7. Intel files
 
-PyAV 18.1.0 itself is BSD-3-Clause. Its Windows wheel bundles 25 DLLs in `av.libs`, which the worker ships unchanged.
+The speech worker on Windows and on Macs with an Intel processor contains Intel oneMKL (inside the CTranslate2 library) and the Intel OpenMP runtime. Copyright (C) Intel Corporation. They are not on Macs with Apple Silicon.
 
-Verified from the DLLs:
+These files are passed on to you only as part of Syllorbit and under Intel's own terms: `licenses/vendor/Intel-Simplified-Software-License.txt` for oneMKL, and `licenses/vendor/Intel-OpenMP-LICENSE.txt` (Windows) or `licenses/vendor/Intel-OpenMP-macOS-LICENSE.txt` (Mac) for the OpenMP runtime. By using Syllorbit you agree, for these Intel files only, that:
 
-- FFmpeg version 8.1.2. Each FFmpeg DLL reports its licence as "LGPL version 3 or later".
-- The embedded configure line contains `--enable-version3`, `--enable-shared`, `--enable-libx264` and `--enable-libx265`. It does **not** contain `--enable-gpl` or `--enable-nonfree`.
-- `avcodec-62` imports `libx264-165` and `libx265`, and both DLLs are present. The x265 DLL's version resource reads "GPLv2 or commercial".
+- you do not reverse engineer, decompile or disassemble them, except where the law allows it regardless of such a term;
+- Intel gives no warranty for them, and Intel's liability is limited as its licence states.
 
-What cannot be verified from the wheel:
+Open-source parts included in the OpenMP runtime are listed in `licenses/vendor/Intel-OpenMP-third-party-programs.txt`.
 
-- Why the build links GPL-licensed x264 and x265 while reporting itself as LGPL. FFmpeg's own licensing rules treat a build that includes them as GPL. The wheel has no document explaining this, and it contains no licence files for FFmpeg or any of the bundled codec libraries; only PyAV's own BSD licence.
-- The exact source revisions and build scripts for the 25 DLLs. The upstream build project is believed to be https://github.com/PyAV-Org/pyav-ffmpeg, but nothing in the wheel records this.
+## 8. NVIDIA files
 
-Until the PyAV project confirms otherwise, treat the `av.libs` set as a GPL combination (GPL-2.0-or-later for x264 and x265, which together with LGPL-3.0-or-later FFmpeg and Apache-2.0 OpenCORE AMR means GPL-3.0 terms in practice).
+**In the Windows app.** The CTranslate2 library contains the NVIDIA CUDA runtime, which NVIDIA allows software makers to include. It is used only with an NVIDIA graphics card and is passed on under `licenses/vendor/NVIDIA-CUDA-LICENSE.txt`. By using Syllorbit you agree, for this NVIDIA code only, not to reverse engineer, decompile or disassemble it except where the law allows it regardless, and not to remove its notices. NVIDIA gives no warranty for it. The cuDNN file that comes with CTranslate2 is left out.
 
-What a distributor must do:
+**GPU pack.** NVIDIA's larger libraries are not in the app. When you choose to download the GPU pack, your computer fetches them from NVIDIA's own packages on PyPI, and NVIDIA's licence agreements apply between you and NVIDIA.
 
-1. Ship the GPL and LGPL licence texts and say which libraries they cover.
-2. Provide or offer the Corresponding Source for FFmpeg 8.1.2, x264, x265, LAME and libiconv as built, including the configure options above.
-3. Keep the LGPL libraries replaceable by the user.
-4. Not apply terms to the worker that conflict with the GPL.
+## 9. ONNX Runtime, CTranslate2 and Whisper models (MIT)
 
-Current status:
+ONNX Runtime ships in the read-aloud process (1.21.0) and in the speech worker (1.32.0, or 1.23.2 on Intel Macs). Licences and third-party notices are in `licenses/npm/` and `licenses/python/`. The CTranslate2 and Silero VAD licences are in `licenses/python/`.
 
-- Replaceability: met. All of these are separate DLLs on disk in `resources/whisper/_internal/av.libs`.
-- Licence texts, attribution and source offer: **not met**. Nothing ships.
-- Scope: the worker runs as a separate process and talks to the Electron app over standard input and output, so this combination sits inside `HarvionyxWhisperWorker` rather than the Electron app. The worker's own code (`python/transcribe.py`, MIT) is GPL-compatible.
+Whisper speech models are not in the app. The model you choose is downloaded from Hugging Face; its publisher states the MIT licence.
 
-The worker uses PyAV only to decode audio; it does not use x264 or x265. Because `avcodec` imports those DLLs when it loads, they cannot simply be deleted.
+## 10. Python and the Microsoft runtime
 
-## 7. sharp and libvips (LGPL-3.0-or-later)
+The speech worker contains Python 3.11.9 under the PSF licence, `licenses/runtime/Python-3.11-LICENSE.txt`, which also covers bzip2 and libffi. OpenSSL is under `licenses/runtime/OpenSSL-LICENSE.txt`.
 
-`sharp` 0.34.5 is Apache-2.0. `@img/sharp-win32-x64` carries the prebuilt `libvips-42.dll` and `libvips-cpp-8.17.3.dll`, declared "Apache-2.0 AND LGPL-3.0-or-later". Its README lists the libraries compiled into libvips with their licences; a copy is in `licenses/npm/@img__sharp-win32-x64@0.34.5/README-third-party-notices.md`, with the versions in `versions.json`. They include LGPL libraries (libvips, glib, pango, librsvg, libheif, libexif, fribidi, proxy-libintl) and others under MPL, BSD, MIT and similar terms.
+On Windows the app contains Microsoft Visual C++ runtime files. Microsoft allows them to be passed on as part of an app. They may be used only with the app and may not be reverse engineered, except where the law allows it regardless.
 
-sharp is a dependency of `@huggingface/transformers`, which loads it at start-up. Syllorbit's own code does not call it.
+## 11. Electron and Chromium
 
-What LGPL-3.0 requires: a notice that the library is used and is under the LGPL, copies of the GPL-3.0 and LGPL-3.0 texts, the library's source or an offer for it, and the ability to swap in a modified library.
+Electron 40.10.6 is under the MIT licence. On Windows, `LICENSE.electron.txt` and `LICENSES.chromium.html` are next to `Syllorbit.exe` and list everything in Chromium. On a Mac they are in the `Resources` folder of the app.
 
-Current status:
+## 12. No warranty
 
-- Replaceability: met. The DLLs are dynamically loaded files in `app.asar.unpacked`.
-- Notice and licence texts: **not met**. The package's `LICENSE` is the Apache text only; no LGPL text ships.
-- Source: **not met**. No link or offer. The upstream build scripts are at https://github.com/lovell/sharp-libvips.
-
-## 8. ONNX Runtime (MIT)
-
-Two copies ship: `onnxruntime-node` 1.21.0 for Kokoro and Python `onnxruntime` 1.32.0 for the Silero voice-activity model.
-
-MIT requires the copyright and permission notice to accompany the software. Neither shipped copy includes it: the npm packages contain no licence file, and PyInstaller copied only the DLLs from the Python package. `licenses/python/onnxruntime@1.32.0/` holds the `LICENSE` and `ThirdPartyNotices.txt` from the installed Python package; both should ship. The licence for `DirectML.dll` is UNVERIFIED.
-
-## 9. NVIDIA libraries
-
-**In the installer.** The CTranslate2 4.9.0 wheel lists `ctranslate2/cudnn64_9.dll` in its own file record, so PyInstaller bundles it. It is a 266 KB NVIDIA-signed cuDNN loader, version 9.10.2.21, under NVIDIA's proprietary terms. The wheel includes no licence for it. Whether Harvionyx may redistribute it, and on what conditions, is UNVERIFIED and must be checked against NVIDIA's cuDNN licence agreement.
-
-**GPU pack (optional, user-initiated).** `electron/gpu-pack.cjs` runs only when the user asks for GPU acceleration. It looks up `nvidia-cublas-cu12` and `nvidia-cudnn-cu12` on PyPI, downloads the newest matching Windows wheel from `files.pythonhosted.org`, checks its SHA-256 against PyPI's, and unpacks the DLLs into the user's data folder. Harvionyx does not redistribute these files; the user's machine fetches them from NVIDIA's own PyPI uploads. They are proprietary and are not covered by Syllorbit's MIT licence. The app does not currently show NVIDIA's licence terms or ask the user to accept them before downloading.
-
-## 10. Electron and Chromium
-
-Electron 40.10.6 is MIT. `LICENSE.electron.txt` and `LICENSES.chromium.html` (16 MB, covering Chromium and everything bundled with it, including Chromium's own `ffmpeg.dll`) are placed next to the executable by electron-builder, and both are present in `release/win-unpacked`. This requirement is met as long as those two files stay in the installed folder.
-
-## 11. CTranslate2, faster-whisper and Whisper models
-
-- **faster-whisper 1.2.1:** MIT. Its `LICENSE` ships inside the worker's `dist-info` folder.
-- **CTranslate2 4.9.0:** MIT per wheel metadata. The wheel has no licence file, so the MIT notice does not currently ship. The Intel OpenMP and MKL code it carries is UNVERIFIED (section 2.4).
-- **Whisper models:** not in the installer. faster-whisper downloads the chosen repository from Hugging Face. All eight repositories in `python/model_catalog.py` are tagged MIT in their model card metadata as of the audit date. The download fetches model files only, not the model card, so no licence notice reaches the user's disk.
-
-## 12. Python (PSF-2.0)
-
-The worker embeds CPython 3.11.9. The PSF licence requires keeping its copyright notice and licence text with the distribution. PyInstaller does not copy Python's `LICENSE.txt` into the bundle, so it does **not** currently ship. A copy from the build machine's Python 3.11 is at `licenses/runtime/Python-3.11-LICENSE.txt`; it also carries the bzip2 and libffi notices and a condition about the Microsoft Distributable Code linked into the Windows build: anyone redistributing it must pass on terms that protect that code at least as much as Microsoft's own. It does not mention OpenSSL or SQLite, whose DLLs also ship.
-
-The PyInstaller bootloader is GPL-2.0-or-later with an exception that allows bundled applications to be distributed under any licence; see `licenses/python/pyinstaller@6.22.3/COPYING.txt`.
-
-## 13. Permissive licences (MIT, BSD, ISC, Apache-2.0, BlueOak-1.0.0, 0BSD, MPL-2.0)
-
-These require the copyright notice and licence text to accompany copies; MPL-2.0 (tqdm) also requires saying where its source is available (https://github.com/tqdm/tqdm). Most of the npm licence files are inside `app.asar` and most Python ones are inside `dist-info` folders, where users are unlikely to find them. Shipping this file and the `licenses/` folder in a readable location with the installed app covers them.
-
-Packages that ship no licence file of their own, so the notice exists only in this document and their upstream repositories: `guid-typescript`, `onnxruntime-node`, `onnxruntime-common`, `onnxruntime-web`, `ctranslate2`, `tokenizers`.
+The open-source parts come without any warranty, to the extent the law allows, as their licences state.

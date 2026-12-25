@@ -15,7 +15,7 @@ Speech-to-text runs on your own PC with [Whisper](https://github.com/openai/whis
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows)
 ![Local Whisper](https://img.shields.io/badge/speech--to--text-local%20Whisper-6E40C9)
 ![Tests](https://img.shields.io/badge/tests-250%20passing-2EA44F)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Source licence: MIT](https://img.shields.io/badge/source%20licence-MIT-blue)](LICENSE)
 
 </div>
 
@@ -141,7 +141,9 @@ Pull requests are welcome. Please run `npm test` and `npx tsc --noEmit -p .` bef
 
 ## License
 
-[MIT](LICENSE). You can use, change and share it freely, including commercially, as long as the copyright notice stays in.
+The Syllorbit source code in this repository is under the [MIT licence](LICENSE).
+
+The installed app also contains parts made by others, which keep their own licences: for example eSpeak NG (GPL-3.0-or-later), FFmpeg and lamejs (LGPL), and on Intel Macs files from Intel. [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) lists them. The source code of the GPL, LGPL and MPL parts is on the page of each release; [SOURCE_CODE.md](../SOURCE_CODE.md) explains it.
 
 ---
 

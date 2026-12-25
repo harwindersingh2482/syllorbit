@@ -27,6 +27,8 @@ extraResources:
   # Licence notices are shared with the Windows app and live one folder up.
   - from: ../THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
+  - from: ../SOURCE_CODE.md
+    to: SOURCE_CODE.md
   - from: ../licenses
     to: licenses
     filter:

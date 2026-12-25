@@ -131,6 +131,8 @@ html[data-theme="light"] body { background: #f6f6fb; color: #15142b; }
 .sw-danger { background: var(--danger); color: #fff; }
 .sw-link { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; border-radius: 5px; background: none; color: var(--accent-strong); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .sw-link:hover { text-decoration: underline; }
+.sw-terms { margin: 18px 0 0; max-width: 52ch; color: var(--subtle); font-size: 12.5px; line-height: 1.5; }
+.sw-terms .sw-link { display: inline; font-size: inherit; }
 .sw-exit { color: var(--subtle); }
 .sw-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sw-card { display: grid; gap: 16px; padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }

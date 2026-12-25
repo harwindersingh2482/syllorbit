@@ -245,6 +245,7 @@ namespace HarvionyxSetup
 
         RectangleF primaryButton = new RectangleF(W / 2 - 115, 300, 230, 50);
         RectangleF secondaryLink = new RectangleF(W / 2 - 160, 366, 320, 22);
+        RectangleF termsLink = RectangleF.Empty;
         RectangleF closeButton = new RectangleF(W - 46, 12, 32, 32);
         RectangleF minimizeButton = new RectangleF(W - 82, 12, 32, 32);
 
@@ -387,6 +388,24 @@ namespace HarvionyxSetup
                 using (SolidBrush link = new SolidBrush(hover == "secondary" ? Color.White : Color.FromArgb(170, 160, 255)))
                 using (Font u = new Font(font, hover == "secondary" ? FontStyle.Underline : FontStyle.Regular))
                     g.DrawString("Change", u, link, x + a.Width, 368);
+            }
+            DrawTerms(g);
+        }
+
+        // Intel and NVIDIA ask that people accept the terms for their files.
+        void DrawTerms(Graphics g)
+        {
+            const string text = "By installing you accept the terms of the parts made by others.  ";
+            using (Font font = new Font("Segoe UI", 11, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (Font u = new Font(font, hover == "terms" ? FontStyle.Underline : FontStyle.Regular))
+            using (SolidBrush subtle = new SolidBrush(Subtle))
+            using (SolidBrush link = new SolidBrush(hover == "terms" ? Color.White : Color.FromArgb(170, 160, 255)))
+            {
+                SizeF a = g.MeasureString(text, font), b = g.MeasureString("Read them", font);
+                float x = (W - a.Width - b.Width) / 2;
+                g.DrawString(text, font, subtle, x, 389);
+                termsLink = new RectangleF(x + a.Width - 4, 387, b.Width + 8, 19);
+                g.DrawString("Read them", u, link, x + a.Width, 389);
             }
         }
 
@@ -605,6 +624,7 @@ namespace HarvionyxSetup
             if (closeButton.Contains(p)) return "close";
             if (minimizeButton.Contains(p)) return "minimize";
             if (phase != Phase.Installing && primaryButton.Contains(p)) return "primary";
+            if (phase == Phase.Welcome && termsLink.Contains(p)) return "terms";
             if (phase != Phase.Installing && secondaryLink.Contains(p)) return "secondary";
             return null;
         }
@@ -642,6 +662,7 @@ namespace HarvionyxSetup
             else if (hit == "minimize") WindowState = FormWindowState.Minimized;
             else if (hit == "primary") Primary();
             else if (hit == "secondary") Secondary();
+            else if (hit == "terms") ShowTerms();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -672,6 +693,18 @@ namespace HarvionyxSetup
                 catch { }
                 Close();
             }
+        }
+
+        void ShowTerms()
+        {
+            try
+            {
+                string tag = version.Length > 0 ? "v" + version : "main";
+                ProcessStartInfo info = new ProcessStartInfo("https://github.com/harwindersingh2482/syllorbit/blob/" + tag + "/THIRD_PARTY_NOTICES.md");
+                info.UseShellExecute = true;
+                Process.Start(info);
+            }
+            catch { }
         }
 
         void Secondary()

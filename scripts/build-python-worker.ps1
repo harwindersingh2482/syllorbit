@@ -7,7 +7,7 @@ if ($LASTEXITCODE -ne 0 -or $spec -ne '3.11|64') { throw "Worker packaging requi
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller is not installed in the build interpreter. Install the worker build requirements in an authorized build environment first.' }
 $versions = & $python -c "import av, ctranslate2, faster_whisper, PyInstaller, platform, struct, sys; print('{}|{}|{}|{}|{}|{}'.format(platform.machine(), struct.calcsize('P')*8, faster_whisper.__version__, ctranslate2.__version__, av.__version__, PyInstaller.__version__))"
 if ($LASTEXITCODE -ne 0) { throw 'Could not import the locked faster-whisper, CTranslate2, AV and PyInstaller build dependencies.' }
-$expected = 'AMD64|64|1.2.1|4.9.0|18.1.0|6.22.3'
+$expected = 'AMD64|64|1.2.1|4.9.0|18.1.1+syllorbit.lgpl|6.22.3'
 if ($versions -ne $expected) { throw "Worker build dependency mismatch. Expected '$expected', found '$versions'. Install python\requirements-build.txt in the verified Python 3.11 x64 environment." }
 $source = Join-Path $root 'python\transcribe.py'
 $dist = Join-Path $root 'python\dist'
@@ -24,6 +24,8 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCOD
 $worker = Join-Path $dist 'HarvionyxWhisperWorker\HarvionyxWhisperWorker.exe'
 if (-not (Test-Path -LiteralPath $worker -PathType Leaf)) { throw "Expected bundled worker was not produced: $worker" }
 $workerDir = Split-Path -Parent $worker
+# An NVIDIA file the wheel carries but nothing loads; its terms do not suit this app.
+Remove-Item -LiteralPath (Join-Path $workerDir '_internal\ctranslate2\cudnn64_9.dll') -ErrorAction SilentlyContinue
 $bundleFiles = Get-ChildItem -LiteralPath $workerDir -File -Recurse
 $requiredPatterns = @('*python311.dll', '*ctranslate2\ctranslate2.dll', '*ctranslate2\libiomp5md.dll', '*ctranslate2\_ext*.pyd', '*av\_core*.pyd', '*av\audio\*.pyd', '*av.libs\avcodec-*.dll', '*av.libs\avformat-*.dll')
 foreach ($pattern in $requiredPatterns) {

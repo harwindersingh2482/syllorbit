@@ -1,3 +1,6 @@
 # Build-time only: the packaged worker keeps Python and faster-whisper private to the installer.
+# av is our own build without the GPL video encoders: download the decoder-win-x64
+# result of the "Build audio decoder" GitHub job into python/wheels first.
+--find-links wheels
 -r requirements-win-x64.lock.txt
 PyInstaller==6.22.3

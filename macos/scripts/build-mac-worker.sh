@@ -12,7 +12,11 @@ fi
 # shellcheck disable=SC1091
 source .venv-build/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r python/requirements.txt "PyInstaller==6.22.3"
+# The audio decoder is our own build, without the GPL video encoders in PyAV's package.
+export MACOSX_DEPLOYMENT_TARGET=12.0 DECODER_WORK="$PWD/.decoder-build"
+bash ../scripts/decoder/build-ffmpeg.sh "$DECODER_WORK/ffmpeg-out"
+bash ../scripts/decoder/build-pyav.sh "$DECODER_WORK/ffmpeg-out" "$DECODER_WORK/wheel" python
+python -m pip install --find-links "$DECODER_WORK/wheel" -r python/requirements-mac.lock.txt "PyInstaller==6.22.3"
 rm -rf python/dist python/build
 python -m PyInstaller --noconfirm --clean --onedir --name HarvionyxWhisperWorker \
   --distpath python/dist --workpath python/build --specpath python/build \

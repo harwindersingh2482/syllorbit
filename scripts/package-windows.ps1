@@ -21,6 +21,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Python worker packaging failed ($LASTEXITCODE)" }
   node $builder --win nsis --x64
   if ($LASTEXITCODE -ne 0) { throw "electron-builder failed ($LASTEXITCODE)" }
+  node scripts/check-parts.cjs release/win-unpacked/resources
+  if ($LASTEXITCODE -ne 0) { throw "The build holds a part that may not ship ($LASTEXITCODE)" }
   powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts\build-branded-setup.ps1
   if ($LASTEXITCODE -ne 0) { throw "Branded setup packaging failed ($LASTEXITCODE)" }
 } finally { Pop-Location }
