@@ -131,7 +131,9 @@ Pictures of the new screens are in [screenshots/1.4](screenshots/1.4).
 | `Syllorbit-1.4.0-Setup.exe` (for new installs) | 238,664,915 bytes | `f3019d2389ec03e0afb5e774a4420ef2b4acf419ad567172b6569934877ef349` |
 | `Syllorbit-1.4.0-x64-Setup.exe` (for the in-app update) | 238,471,355 bytes | `e6e6542200620706060e0d2a2098da91df30fbadfa6921dd2a9d61720ede6c3f` |
 
-The Windows files are signed for the in-app update with the project's own release key. The proofs and `SHA256SUMS.txt` are on the release page.
+The in-app update accepts a package only with a proof signed by the project's own release key. The proofs, `SHA256SUMS.txt` and the two Mac packages belong on the release page; without them there is no release.
+
+GitHub built the Mac packages from commit `a4cad6e` ([run 51816015329](https://github.com/harwindersingh2482/syllorbit/actions/runs/51816015329)): Apple Silicon 277,136,906 bytes, Intel 298,765,772 bytes. On both kinds of Mac the app started and stayed open, the speech part started, a good update was installed, and damaged or wrong updates were refused.
 
 ## Going from 1.3 to 1.4, and back
 
@@ -151,7 +153,7 @@ Notes that an earlier version had already dropped at the 500 limit cannot be bro
 
 ## Not verified
 
-- **Mac.** The Mac copy has the same changes, its tests pass on Windows, and GitHub builds and checks the packages on Mac computers. Nobody has used 1.4 by hand on a Mac.
+- **Mac.** The Mac copy has the same changes, its tests pass on Windows, and GitHub builds and checks the packages on Mac computers. Nobody has used 1.4 by hand on a Mac. The dictation key could not be tried on GitHub's Macs, because a person has to allow keyboard access there.
 - A real microphone, Bluetooth, sleep during a recording, and calls of 5 to 120 minutes.
 - Pasting into Word, browsers, chat apps, VS Code and windows that run as administrator. The live test uses a small test editor.
 - A clean Windows computer. The packaged app was started from its folder; the installer itself was not run here because it would replace the installed app.
